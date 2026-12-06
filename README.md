@@ -194,6 +194,10 @@ A cheaper variant is a Lambda container with response streaming, which costs alm
 - Tracing (LangSmith / Langfuse) is **off** by default so no student data leaves your stack. Enable it only with consent.
 - Run the evaluation personas against Bedrock before switching traffic.
 
+###  Architecture
+
+<img width="395" height="761" alt="image" src="https://github.com/user-attachments/assets/3e97f734-5e23-4e01-b95e-1c0330068eb7" />
+
 ## Repository notes
 
 Large or rebuildable files are not committed: `data/` (the built knowledge base), `.venv`, `node_modules`, build output and any downloaded models. Run `make setup kb` to recreate them.
