@@ -171,6 +171,17 @@ def test_cors(tmp_path, monkeypatch):
     assert c.get("/healthz", headers={"Origin": "http://localhost:5173"}).headers["access-control-allow-origin"] == "http://localhost:5173"
 
 
+def test_cors_exposes_retry_after(tmp_path, monkeypatch):
+    monkeypatch.setenv("ALLOWED_ORIGINS", "http://localhost:5173")
+    c, _ = make(tmp_path, rate_student_per_min=1, rate_ip_per_min=100)
+    sid = U()
+    h = {"Origin": "http://localhost:5173"}
+    assert chat(c, sid, U(), "hi").status_code == 200
+    r = c.post("/chat", json={"student_id": sid, "thread_id": U(), "message": "hi"}, headers=h)
+    assert r.status_code == 429 and r.headers.get("retry-after")
+    assert "retry-after" in r.headers["access-control-expose-headers"].lower()
+
+
 def test_default_cors_origin(tmp_path, monkeypatch):
     monkeypatch.delenv("ALLOWED_ORIGINS", raising=False)
     assert Settings().allowed_origins == ["http://localhost:5173"]

@@ -76,14 +76,18 @@ def faq_text(facts: dict) -> str:
     return "\n\n".join(c["text"].strip() for c in chunks) + f"\n\n(Source: AIVU portal FAQ / admissions.)"
 
 
+def _wk(r) -> str:
+    return f"{r[0]}" if r[0] == r[1] else f"{r[0]}–{r[1]}"
+
+
 def _hrs(c: dict) -> str:
-    s = f"about {c['hours']} study hours"
-    if c.get("estimated_weeks"):
-        s += f" (~{c['estimated_weeks']} weeks at your pace)"
-    elif c.get("portal_weeks"):
-        a, b = c["portal_weeks"]
-        s += f" (portal estimate {a}–{b} weeks)" if a != b else f" (~{a} weeks)"
-    return s
+    pw, ew = c.get("portal_weeks"), c.get("estimated_weeks")
+    if pw:
+        s = f"portal duration {_wk(pw)} weeks"
+        if ew and list(ew) != list(pw):
+            s += f", roughly {_wk(ew)} weeks at your pace"
+        return s
+    return "see the portal for the duration"
 
 
 def recommend_text(facts: dict) -> str:
@@ -98,8 +102,8 @@ def recommend_text(facts: dict) -> str:
     for w in facts.get("warnings", []):
         out.append(f"\nNote: {w}")
     if facts.get("timeline"):
-        out.append(f"\nAt {facts['hours_per_week']:g} hours a week the main path is roughly {facts['timeline']['main_path_weeks']} weeks "
-                   f"(closest portal option: {facts['timeline']['closest_portal_tier']}).")
+        out.append(f"\nAt {facts['hours_per_week']:g} hours a week the main path is roughly {_wk(facts['timeline']['main_path_weeks'])} weeks "
+                   f"(a rough estimate: the portal plans its durations for 3–5 hours a week; closest portal option: {facts['timeline']['closest_portal_tier']}).")
     else:
         out.append("\nTell me how many hours a week you can study and I'll estimate the timeline.")
     return "\n".join(out)

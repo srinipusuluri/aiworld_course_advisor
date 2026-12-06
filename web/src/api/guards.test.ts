@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ContractError, parseCard, parseFinal, parseGraph } from './guards';
+import { ContractError, parseCard, parseFinal, parseGraph, parsePlan } from './guards';
 import { ApiError, errorFromResponse, friendlyMessage } from './errors';
 import { checkUpload } from './client';
 import { card, finalPayload } from '../test/fixtures';
@@ -65,5 +65,38 @@ describe('checkUpload', () => {
     expect(checkUpload({ name: 'cv.docx', size: 1000 })).toMatch(/PDF/);
     expect(checkUpload({ name: 'cv.txt', size: 6 * 1024 * 1024 })).toMatch(/5 MB/);
     expect(checkUpload({ name: 'cv.md', size: 0 })).toMatch(/empty/);
+  });
+});
+
+describe('plan event, guard diagnostics and week ranges', () => {
+  it('parses an early plan payload', () => {
+    const p = parsePlan(JSON.parse(JSON.stringify({ recommendations: [card], prerequisites: [], path: finalPayload.path })));
+    expect(p.recommendations).toHaveLength(1);
+    expect(p.path?.estimated_weeks).toEqual([5, 8]);
+    expect(parsePlan({ recommendations: [], path: null }).prerequisites).toEqual([]);
+    expect(() => parsePlan({ recommendations: 'x' })).toThrow(/plan\.recommendations/);
+  });
+  it('accepts a bare number for estimated_weeks / tier weeks (older servers) and normalises to a pair', () => {
+    expect(parseCard({ ...card, estimated_weeks: 6 }).estimated_weeks).toEqual([6, 6]);
+    const f = parseFinal({ ...finalPayload, path: { ...finalPayload.path, estimated_weeks: 9, tier_suggestion: { key: 'm3', name: 'x', weeks: 9 } } });
+    expect(f.path?.estimated_weeks).toEqual([9, 9]);
+    expect(f.path?.tier_suggestion?.weeks).toEqual([9, 9]);
+  });
+  it('tolerates a missing/odd hours field and path.portal_weeks', () => {
+    expect(parseCard({ ...card, hours: undefined }).hours).toBe(0);
+    expect(parseFinal({ ...finalPayload, path: { ...finalPayload.path, portal_weeks: undefined } }).path?.portal_weeks).toBeNull();
+  });
+  it('keeps guard.unsupported_numbers and drops malformed guard fields without failing', () => {
+    const f = parseFinal({ ...finalPayload, guard: { unsupported_numbers: ['99 weeks'], removed_urls: 'x', fallback: 'no', regenerated: true } });
+    expect(f.guard.unsupported_numbers).toEqual(['99 weeks']);
+    expect(f.guard.removed_urls).toBeUndefined();
+    expect(f.guard.fallback).toBeUndefined();
+    expect(f.guard.regenerated).toBe(true);
+    expect(parseFinal({ ...finalPayload, guard: 'weird' }).guard).toEqual({});
+  });
+  it('friendly text for not_found / method_not_allowed and 429 with Retry-After', () => {
+    expect(friendlyMessage(new ApiError(404, 'not_found', 'x'))).toMatch(/could not be found/);
+    expect(friendlyMessage(new ApiError(405, 'method_not_allowed', 'x'))).toMatch(/reload/);
+    expect(friendlyMessage(new ApiError(429, 'weird_limit', 'x', 4))).toMatch(/about 4 seconds/);
   });
 });

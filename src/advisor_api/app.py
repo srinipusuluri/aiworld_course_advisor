@@ -176,7 +176,7 @@ def create_app(advisor=None, settings: Settings | None = None, advisor_factory=N
     # --- middleware (added last = outermost) ---
     app.add_middleware(BodyLimit, limit_for=lambda p: st.max_upload_bytes + 65_536 if p == "/profile/upload" else st.max_body_bytes)
     app.add_middleware(CORSMiddleware, allow_origins=st.allowed_origins, allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
-                       allow_headers=["Content-Type"], allow_credentials=False, max_age=600)
+                       allow_headers=["Content-Type"], expose_headers=["Retry-After"], allow_credentials=False, max_age=600)
 
     @app.exception_handler(RequestValidationError)
     async def _validation(request: Request, exc: RequestValidationError):   # never echo the input back (may hold PII)

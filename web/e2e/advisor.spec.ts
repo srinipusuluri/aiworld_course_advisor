@@ -14,7 +14,8 @@ async function startConversation(page: Page) {
   await expect(page.getByRole('button', { name: 'Stop' })).toBeHidden();
   await page.getByRole('textbox', { name: 'Message to the advisor' }).fill('I want to become an ML Engineer, 6 hours per week');
   await page.keyboard.press('Enter');
-  await expect(page.getByTestId('rec-card')).toHaveCount(4);
+  await expect(page.getByTestId('rec-card')).toHaveCount(4);   // may be the early `plan` event
+  await expect(page.getByRole('button', { name: 'Stop' })).toBeHidden();   // turn finished (final received and saved)
 }
 
 test('welcome chips -> conversation -> cards -> path panel', async ({ page }) => {
@@ -36,9 +37,11 @@ test('welcome chips -> conversation -> cards -> path panel', async ({ page }) =>
   const first = cards.first();
   await expect(first).toContainText('Python for AI');
   await expect(first).toContainText('Foundation');
-  await expect(first).toContainText('36 h');
-  await expect(first).toContainText('~6 weeks at your pace');
+  await expect(first).not.toContainText('36 h');
+  await expect(first).toContainText('Portal duration');
   await expect(first).toContainText('8–12 weeks');
+  await expect(first).toContainText('~6–8 weeks');
+  await expect(first).toContainText('rough estimate');
   await expect(first).toContainText('Why this matches you');
   await expect(first).toContainText('Getting started');
   await expect(first.getByRole('link', { name: /Free guide: Python/ })).toHaveAttribute('href', 'https://example.org/guides/python/');
@@ -51,8 +54,9 @@ test('welcome chips -> conversation -> cards -> path panel', async ({ page }) =>
   const path = page.getByTestId('path-block');
   await expect(path).toContainText('Path to ML Engineer');
   await expect(path.getByRole('listitem').filter({ hasText: 'Machine Learning Essentials' }).first()).toBeVisible();
-  await expect(path).toContainText('168 h');
-  await expect(path).toContainText('28 weeks');
+  await expect(path).not.toContainText('168 h');
+  await expect(path.getByTestId('path-totals')).toContainText('36–50 weeks');
+  await expect(path.getByTestId('path-totals')).toContainText('24–34 weeks');
   await expect(path).toContainText('6-Month Track');
   await expect(path).toContainText('low fit');
   await expect(path).toContainText('assumed for your background');
@@ -220,4 +224,32 @@ test('mobile layout stacks the path panel under the chat', async ({ browser }) =
   expect(chat && panel && panel.y >= chat.y + chat.height - 1).toBe(true);
   expect(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await ctx.close();
+});
+
+test('plan event: cards and path render before the prose finishes, final overwrites', async ({ page }) => {
+  await page.getByRole('textbox', { name: 'Message to the advisor' }).fill('SLOW I want to become an ML Engineer');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Stop' })).toBeVisible();   // still streaming
+  await expect(page.getByTestId('rec-card')).toHaveCount(4);
+  await expect(page.getByTestId('path-block')).toContainText('Path to ML Engineer');
+  await expect(page.getByRole('button', { name: 'Stop' })).toBeVisible();   // cards arrived before final
+  await expect(page.getByRole('button', { name: 'Stop' })).toBeHidden({ timeout: 15000 });
+  await expect(page.getByTestId('rec-card')).toHaveCount(4);
+});
+
+test('final.guard.unsupported_numbers shows a soft note', async ({ page }) => {
+  await page.getByRole('textbox', { name: 'Message to the advisor' }).fill('UNVERIFIED I want to become an ML Engineer');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('unverified-numbers')).toContainText('could not be checked');
+});
+
+test('forget me while a reply is streaming: 409 busy gives a clear retry message and keeps local data', async ({ page }) => {
+  await page.getByRole('textbox', { name: 'Message to the advisor' }).fill('SLOW I want to become an ML Engineer');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Stop' })).toBeVisible();
+  const sid = await page.evaluate(() => localStorage.getItem('aivu.student_id'));
+  await page.getByRole('button', { name: 'Forget me' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete everything' }).click();
+  await expect(page.getByTestId('notice')).toContainText('still being answered');
+  expect(await page.evaluate(() => localStorage.getItem('aivu.student_id'))).toBe(sid);
 });

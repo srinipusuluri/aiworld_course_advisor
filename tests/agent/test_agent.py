@@ -252,6 +252,8 @@ def test_number_guard():
     assert guard.unsupported_numbers("total of 1,128 hours over 10–16 weeks", facts) == []
     assert guard.unsupported_numbers("at 5 hours a week", facts, 5) == []
     assert "8 hours a week" in guard.unsupported_numbers("at 8 hours a week", facts, 5)               # not what the student said
+    assert guard.unsupported_numbers("the portal plans 12–16 weeks, roughly 15–20 weeks at 5 hours a week", '{"portal_weeks":[12,16],"estimated_weeks":[15,20]}', 5) == []
+    assert guard.unsupported_numbers("durations assume 3–5 hours a week", '{"pace_note": "planned at 3-5 hours a week"}', 5) == []
     assert guard.unsupported_numbers("plan on 5 hours per week", '{"faq": "about 5 hours per week"}') == []   # quoted from the FAQ
 
 
@@ -297,3 +299,10 @@ def test_plan_questions_route_to_followup_but_offtopic_questions_do_not(mem):
     a.turn(sid, tid, "I'm a developer and I want to be an AI engineer")
     assert a.turn(sid, tid, "Why is Machine Learning in my plan?")["intent"] == "followup"
     assert a.turn(sid, tid, "What's a good pasta recipe?")["intent"] == "offtopic"
+
+
+def test_extraction_schema_degrades_per_field_not_whole_object():
+    from advisor_agent.nodes import ExtractedProfile
+    e = ExtractedProfile.model_validate({"background": "research", "years_experience": "15+", "skills": "RLHF, LLM training",
+                                         "education": ["PhD", "MSc"], "preferred_tier": "decade", "goal_role": "role:aiarch"})
+    assert e.background is None and e.years_experience == 15 and e.skills == ["RLHF", "LLM training"] and e.goal_role == "aiarch"

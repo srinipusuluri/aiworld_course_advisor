@@ -56,6 +56,10 @@ export function friendlyMessage(err: unknown): string {
         return 'This conversation has reached its length limit. Start a new conversation to continue (your profile is kept if you opted in).';
       case 'busy':
         return 'The advisor is still answering your previous message. Please wait for it to finish.';
+      case 'not_found':
+        return 'That could not be found. It may already have been deleted.';
+      case 'method_not_allowed':
+        return 'The app and the advisor service are out of step (unsupported request). Please reload the page.';
       case 'message_too_long':
       case 'too_large':
         return 'That is too long. Please shorten it (messages up to about 12,000 characters; files up to 5 MB).';
@@ -80,7 +84,13 @@ export function friendlyMessage(err: unknown): string {
         return 'The advisor hit a problem. Please try again.';
       default:
     }
-    if (err.status === 429) return 'Too many requests. Please wait a moment and try again.';
+    if (err.status === 429) {
+      return err.retryAfter
+        ? `Too many requests. Please wait about ${err.retryAfter} second${err.retryAfter === 1 ? '' : 's'} and try again.`
+        : 'Too many requests. Please wait a moment and try again.';
+    }
+    if (err.status === 404) return 'That could not be found.';
+    if (err.status === 405) return 'The app and the advisor service are out of step (unsupported request). Please reload the page.';
     if (err.status === 409) return 'The advisor is still answering your previous message. Please wait.';
     if (err.status === 413) return 'That is too long. Please shorten it.';
     if (err.status === 422) return 'The request was not accepted. Please check your input.';

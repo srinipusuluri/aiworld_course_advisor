@@ -1,16 +1,17 @@
 // Mock of the AIVU Advisor API contract (README.md "API contract") for UI development and Playwright e2e.
-// Triggers (put in the chat message): SLOW (stream slowly, for Stop), TRIGGER_429, TRIGGER_409, TRIGGER_413, TRIGGER_422, TRIGGER_ERROR (SSE error event), XSS (hostile markdown).
+// Triggers (put in the chat message): UNVERIFIED (final.guard.unsupported_numbers), SLOW (stream slowly, for Stop), TRIGGER_429, TRIGGER_409, TRIGGER_413, TRIGGER_422, TRIGGER_ERROR (SSE error event), XSS (hostile markdown).
 // Upload filenames: scan.pdf -> 422 no_text, locked.pdf -> 400 encrypted, huge -> 413.
 import http from 'node:http';
 
 const PORT = Number(process.env.MOCK_PORT || 8787);
 const threads = new Map(); // thread_id -> turns
+const active = new Set(); // students with a chat turn in flight (DELETE -> 409 busy, like the real API)
 const students = new Map(); // student_id -> Set(thread_id)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 const card = (order, id, name, level, hours, weeks, prerequisite = false) => ({
-  order, program_id: id, name, level, hours, estimated_weeks: weeks, portal_weeks: [8, 12], prerequisite,
+  order, program_id: id, name, level, hours, estimated_weeks: weeks.map((w) => Math.ceil((w * 4) / 6)), portal_weeks: weeks, prerequisite,
   why: ['Part of the portal\'s curated path for ML Engineer', 'Teaches Python (a skill that is not in your profile yet)'],
   evidence: [{ kind: 'role_path', text: "Part of the portal's curated path for ML Engineer" }, { kind: 'skill_gap', text: 'Teaches Python (a skill that is not in your profile yet)' }],
   link: 'https://example.org/AIWorld/', breadcrumb: `Programs → ${name}`,
@@ -33,16 +34,16 @@ const intakeFinal = () => ({
 
 const recFinal = (message) => ({
   message, intent: 'recommend', phase: 'recommended',
-  recommendations: [card(1, 'program:python', 'Python for AI', 'Foundation', 36, 6), card(2, 'program:ml', 'Machine Learning Essentials', 'Intermediate', 60, 10), card(3, 'program:nn', 'Neural Networks & Deep Learning', 'Advanced', 72, 12)],
-  prerequisites: [card(1, 'program:math', 'AI & Mathematics Foundations', 'Foundation', 30, 5, true)],
+  recommendations: [card(1, 'program:python', 'Python for AI', 'Foundation', 36, [8, 12]), card(2, 'program:ml', 'Machine Learning Essentials', 'Intermediate', 60, [16, 22]), card(3, 'program:nn', 'Neural Networks & Deep Learning', 'Advanced', 72, [12, 16])],
+  prerequisites: [card(1, 'program:math', 'AI & Mathematics Foundations', 'Foundation', 30, [8, 12], true)],
   path: { role_id: 'role:mle', role_name: 'ML Engineer', background_id: 'bg:dev', kind: 'curated', reason: 'Curated path for ML Engineer, skipping what you already know.',
-    total_hours: 168, estimated_weeks: 28,
+    total_hours: 168, estimated_weeks: [24, 34], portal_weeks: [36, 50],
     steps: [{ order: 1, program_id: 'program:python', name: 'Python for AI', hours: 36 }, { order: 2, program_id: 'program:ml', name: 'Machine Learning Essentials', hours: 60 }, { order: 3, program_id: 'program:nn', name: 'Neural Networks & Deep Learning', hours: 72 }],
     prerequisites: [{ program_id: 'program:math', name: 'AI & Mathematics Foundations', hours: 30 }], skipped: [{ id: 'program:sql', reason: 'assumed for your background' }],
-    warnings: ['The portal rates this background as a low fit for this role; expect extra study.'], order_notes: [], tier_suggestion: { key: 'm6', name: '6-Month Track', weeks: 28 } },
+    warnings: ['The portal rates this background as a low fit for this role; expect extra study.'], order_notes: [], tier_suggestion: { key: 'm6', name: '6-Month Track', weeks: [24, 34] } },
   profile: profile({ goal_role_id: 'role:mle', goal: 'ML Engineer', hours_per_week: 6, missing: [], skills: ['java'] }),
   quick_replies: [{ label: 'Why this order?', value: 'Why this order?' }, { label: 'Is there a faster option?', value: 'Is there a faster option?' }],
-  guard: {}, returning: false, latency_ms: 1234,
+  guard: { removed_urls: [], unknown_names: [], unsupported_numbers: [], regenerated: false, fallback: false }, returning: false, latency_ms: 1234,
 });
 
 function cors(res) {
@@ -75,12 +76,19 @@ async function chat(req, res) {
   if (m.includes('TRIGGER_ERROR')) {
     res.write(ev('status', { node: 'router' })); res.write(ev('error', { code: 'internal_error', message: 'The advisor hit a problem. Please try again.' })); res.write(ev('done', {})); return res.end();
   }
-  const fin = m.includes('XSS')
+  const fin = m.includes('UNVERIFIED') ? { ...recFinal('Roughly 99 weeks in total.'), guard: { removed_urls: [], unknown_names: [], unsupported_numbers: ['99 weeks'], regenerated: true, fallback: false } }
+    : m.includes('XSS')
     ? { ...intakeFinal(), message: 'Safe? <script>window.__pwned=1</script> [click me](javascript:window.__pwned=1) [ok](https://example.org/ok) <img src=x onerror="window.__pwned=1">' }
     : turn === 1 && !/ml engineer|become|hours|profile|about/i.test(m) ? intakeFinal()
       : recFinal('Here is a path to **ML Engineer** for you. Start with Python, then Machine Learning. See [the portal](https://example.org/AIWorld/) for details.');
   const slow = m.includes('SLOW');
-  for (const node of ['router', 'profile_extract', 'retrieve', 'plan_path', 'compose']) { res.write(ev('status', { node })); await sleep(slow ? 150 : 15); }
+  active.add(b.student_id);
+  res.on('close', () => active.delete(b.student_id));
+  for (const node of ['router', 'profile_extract', 'retrieve', 'plan_path', 'compose']) {
+    res.write(ev('status', { node })); await sleep(slow ? 150 : 15);
+    // like the real API: the deterministic cards/path are sent right after plan_path, before the prose
+    if (node === 'plan_path' && fin.path) res.write(ev('plan', { recommendations: fin.recommendations, prerequisites: fin.prerequisites, path: fin.path }));
+  }
   // deliberately write tokens and the final event split at awkward byte boundaries
   const words = fin.message.match(/\S+\s*|\s+/g) || [];
   let aborted = false;
@@ -134,6 +142,7 @@ const server = http.createServer(async (req, res) => {
   }
   mm = /^\/student\/([^/]+)$/.exec(url.pathname);
   if (mm && req.method === 'DELETE') {
+    if (active.has(mm[1])) return err(res, 409, 'busy', 'a message of this student is still being answered');
     const set = students.get(mm[1]) || new Set();
     for (const t of set) threads.delete(t);
     students.delete(mm[1]);
@@ -141,6 +150,8 @@ const server = http.createServer(async (req, res) => {
     return json(res, 200, { deleted: true, threads_deleted: set.size, profile_deleted: true });
   }
   if (url.pathname === '/__deleted') return json(res, 200, { ids: globalThis.__deleted || [] });
-  err(res, 404, 'http_error', 'Not Found');
+  const known = ['/chat', '/profile/upload', '/healthz'].includes(url.pathname) || /^\/student\//.test(url.pathname);
+  if (known) return err(res, 405, 'method_not_allowed', 'Method Not Allowed');
+  err(res, 404, 'not_found', 'Not Found');
 });
 server.listen(PORT, '127.0.0.1', () => console.log(`mock advisor API on http://127.0.0.1:${PORT}`));

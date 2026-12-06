@@ -1,5 +1,5 @@
 import { ApiError, errorFromResponse } from './errors';
-import { parseFinal, parseForget, parseGraph, parseStatus, parseStreamError, parseToken } from './guards';
+import { parseFinal, parseForget, parseGraph, parsePlan, parseStatus, parseStreamError, parseToken } from './guards';
 import { SseParser } from './sse';
 import type { ChatEvent, ChatRequest, FinalPayload, ForgetResult, StudentGraph } from './types';
 
@@ -26,6 +26,7 @@ function decodeEvent(event: string, data: string): ChatEvent | null {
   }
   switch (event) {
     case 'status': return { event, data: parseStatus(json) };
+    case 'plan': return { event, data: parsePlan(json) };
     case 'token': return { event, data: parseToken(json) };
     case 'final': return { event, data: parseFinal(json) };
     case 'error': return { event, data: parseStreamError(json) };

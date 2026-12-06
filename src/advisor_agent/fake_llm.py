@@ -45,7 +45,7 @@ class FakeLLM:
         if cards:
             lines = [f"Based on what you told me, here is a sensible order for you:"]
             for i, c in enumerate(cards, 1):
-                lines.append(f"{i}. **{c['name']}** ({c['level']}, about {c['hours']} hours): {c.get('why', '')}")
+                lines.append(f"{i}. **{c['name']}** ({c['level']}): {c.get('why', '')}")
             return "\n".join(lines)
         if f.get("faq"):
             return f["faq"][0]["text"][:400]

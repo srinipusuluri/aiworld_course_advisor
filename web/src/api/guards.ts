@@ -1,7 +1,7 @@
 /** Small hand-written runtime validators for the wire format (no deps). Each throws ContractError with a path. */
 import type {
   CourseRef, Evidence, FinalPayload, ForgetResult, GraphEdge, GraphNode, LearningPath, LinkRef, PathPrereq, PathStep,
-  ProfileSummary, QuickReply, RecommendationCard, SkippedItem, StudentGraph, TierSuggestion,
+  GuardInfo, PlanPayload, ProfileSummary, QuickReply, RecommendationCard, SkippedItem, StudentGraph, TierSuggestion,
 } from './types';
 
 export class ContractError extends Error {
@@ -64,6 +64,12 @@ function weeksRange(v: unknown, p: string): [number, number] {
   return [a[0] as number, a[1] as number];
 }
 
+/** [min, max] weeks; also accepts a bare number (older servers) as [n, n]. */
+function weeksFlex(v: unknown, p: string): [number, number] {
+  if (typeof v === 'number') return [num(v, p), v];
+  return weeksRange(v, p);
+}
+
 export function parseCard(v: unknown, p = 'card'): RecommendationCard {
   const o = obj(v, p);
   const kind = str(o.kind, `${p}.kind`);
@@ -73,8 +79,8 @@ export function parseCard(v: unknown, p = 'card'): RecommendationCard {
     program_id: str(o.program_id, `${p}.program_id`),
     name: str(o.name, `${p}.name`),
     level: str(o.level, `${p}.level`),
-    hours: num(o.hours, `${p}.hours`),
-    estimated_weeks: nullable(o.estimated_weeks, `${p}.estimated_weeks`, num),
+    hours: num(o.hours ?? 0, `${p}.hours`),
+    estimated_weeks: nullable(o.estimated_weeks, `${p}.estimated_weeks`, weeksFlex),
     portal_weeks: nullable(o.portal_weeks, `${p}.portal_weeks`, weeksRange),
     prerequisite: bool(o.prerequisite, `${p}.prerequisite`),
     why: strArr(o.why, `${p}.why`),
@@ -93,11 +99,11 @@ export function parseCard(v: unknown, p = 'card'): RecommendationCard {
 
 function step(v: unknown, p: string): PathStep {
   const o = obj(v, p);
-  return { order: num(o.order, `${p}.order`), program_id: str(o.program_id, `${p}.program_id`), name: str(o.name, `${p}.name`), hours: num(o.hours, `${p}.hours`) };
+  return { order: num(o.order, `${p}.order`), program_id: str(o.program_id, `${p}.program_id`), name: str(o.name, `${p}.name`), hours: num(o.hours ?? 0, `${p}.hours`) };
 }
 function prereq(v: unknown, p: string): PathPrereq {
   const o = obj(v, p);
-  return { program_id: str(o.program_id, `${p}.program_id`), name: str(o.name, `${p}.name`), hours: num(o.hours, `${p}.hours`) };
+  return { program_id: str(o.program_id, `${p}.program_id`), name: str(o.name, `${p}.name`), hours: num(o.hours ?? 0, `${p}.hours`) };
 }
 function skipped(v: unknown, p: string): SkippedItem {
   const o = obj(v, p);
@@ -105,7 +111,7 @@ function skipped(v: unknown, p: string): SkippedItem {
 }
 function tier(v: unknown, p: string): TierSuggestion {
   const o = obj(v, p);
-  return { key: str(o.key, `${p}.key`), name: str(o.name, `${p}.name`), weeks: num(o.weeks, `${p}.weeks`) };
+  return { key: str(o.key, `${p}.key`), name: str(o.name, `${p}.name`), weeks: weeksFlex(o.weeks, `${p}.weeks`) };
 }
 
 function path(v: unknown, p: string): LearningPath {
@@ -116,8 +122,9 @@ function path(v: unknown, p: string): LearningPath {
     background_id: nullable(o.background_id, `${p}.background_id`, str),
     kind: str(o.kind, `${p}.kind`),
     reason: str(o.reason, `${p}.reason`),
-    total_hours: num(o.total_hours, `${p}.total_hours`),
-    estimated_weeks: nullable(o.estimated_weeks, `${p}.estimated_weeks`, num),
+    total_hours: num(o.total_hours ?? 0, `${p}.total_hours`),
+    estimated_weeks: nullable(o.estimated_weeks, `${p}.estimated_weeks`, weeksFlex),
+    portal_weeks: nullable(o.portal_weeks, `${p}.portal_weeks`, weeksRange),
     steps: arr(o.steps, `${p}.steps`, step),
     prerequisites: arr(o.prerequisites, `${p}.prerequisites`, prereq),
     skipped: arr(o.skipped, `${p}.skipped`, skipped),
@@ -158,6 +165,35 @@ function oneOf<T extends string>(v: unknown, p: string, allowed: readonly T[]): 
   return v as T;
 }
 
+function optStrArr(v: unknown): string[] | undefined {
+  return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : undefined;
+}
+/** Tolerant: guard is diagnostics only, so a malformed field is dropped instead of failing the turn. */
+export function guard(v: unknown): GuardInfo {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return {};
+  const o = v as Rec;
+  const out: GuardInfo = {};
+  for (const k of ['removed_urls', 'unknown_names', 'unsupported_numbers'] as const) {
+    const a = optStrArr(o[k]);
+    if (a) out[k] = a;
+  }
+  for (const k of ['regenerated', 'fallback'] as const) {
+    const b = o[k];
+    if (typeof b === 'boolean') out[k] = b;
+  }
+  return out;
+}
+
+/** Validates the SSE `plan` event (same shapes as in `final`). */
+export function parsePlan(v: unknown): PlanPayload {
+  const o = obj(v, 'plan');
+  return {
+    recommendations: arr(o.recommendations ?? [], 'plan.recommendations', parseCard),
+    prerequisites: arr(o.prerequisites ?? [], 'plan.prerequisites', parseCard),
+    path: nullable(o.path, 'plan.path', path),
+  };
+}
+
 /** Validates the `final` SSE payload / POST /profile/upload body. */
 export function parseFinal(v: unknown): FinalPayload {
   const o = obj(v, 'final');
@@ -170,7 +206,7 @@ export function parseFinal(v: unknown): FinalPayload {
     path: nullable(o.path, 'final.path', path),
     profile: profile(o.profile, 'final.profile'),
     quick_replies: arr(o.quick_replies ?? [], 'final.quick_replies', quick),
-    guard: o.guard === undefined || o.guard === null ? {} : obj(o.guard, 'final.guard'),
+    guard: guard(o.guard),
     returning: bool(o.returning ?? false, 'final.returning'),
     latency_ms: num(o.latency_ms ?? 0, 'final.latency_ms'),
   };

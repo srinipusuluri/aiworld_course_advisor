@@ -61,13 +61,14 @@ def missing(profile: StudentProfile) -> list[str]:
     return m
 
 
-def tier_suggestion(total_hours: float, hours_per_week: float | None) -> dict | None:
-    if not hours_per_week or total_hours <= 0:
+def tier_suggestion(weeks_range: list[int] | None) -> dict | None:
+    """Closest portal tier for the estimated [min, max] weeks (judged on the upper bound)."""
+    if not weeks_range or weeks_range[1] <= 0:
         return None
-    weeks = math.ceil(total_hours / hours_per_week)
+    weeks = weeks_range[1]
     key = "week" if weeks <= 2 else "month" if weeks <= 6 else "m3" if weeks <= 14 else "m6" if weeks <= 28 else "y1" if weeks <= 56 else "y2"
     t = _cat_index()["tier"][key]
-    return {"key": key, "name": t["name"], "weeks": weeks}
+    return {"key": key, "name": t["name"], "weeks": list(weeks_range)}
 
 
 def retrieve_evidence(profile: StudentProfile, role_name: str | None) -> list[dict]:
@@ -124,7 +125,7 @@ def build_plan(profile: StudentProfile, *, assume_bg: bool = True) -> dict:
             ev.append({"kind": "goal", "text": "This is the program you asked for"})
         for g in gaps:
             if pid in g["teaching_programs"] and len(ev) < 3:
-                ev.append({"kind": "skill_gap", "text": f"Teaches {g['skill']} (a {role_name} skill that is not in your profile yet)"})
+                ev.append({"kind": "skill_gap", "text": f"Teaches {g['skill']} ({'an' if role_name[:1] in 'AEIOU' else 'a'} {role_name} skill that is not in your profile yet)"})
         for h in [h for h in by_prog.get(pid, []) if h["score"] >= 0.5][:1]:
             ev.append({"kind": "lesson", "text": f"Lesson “{h['name']}” matches your interests"})
         courses = step.get("courses") or []
@@ -138,4 +139,4 @@ def build_plan(profile: StudentProfile, *, assume_bg: bool = True) -> dict:
             **({"course_id": step["id"], "course_name": step["name"]} if step["type"] == "course" else {}),
         })
     return {"path": path, "cards": cards, "prerequisites": prereqs, "role": {"id": role, "name": role_name} if role else None, "bg": bg, "known": known,
-            "notes": notes, "tier_suggestion": tier_suggestion(path["total_hours"], profile.hours_per_week)}
+            "notes": notes, "tier_suggestion": tier_suggestion((path["estimated_weeks"] or {}).get("weeks"))}

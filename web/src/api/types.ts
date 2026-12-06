@@ -29,8 +29,10 @@ export interface RecommendationCard {
   program_id: string;
   name: string;
   level: string;
+  /** nominal (lessons x 6), NOT a time commitment: never display */
   hours: number;
-  estimated_weeks: number | null;
+  /** rough [min, max] weeks at the student's pace (portal duration scaled by hours/week) */
+  estimated_weeks: [number, number] | null;
   portal_weeks: [number, number] | null;
   prerequisite: boolean;
   why: string[];
@@ -67,7 +69,7 @@ export interface SkippedItem {
 export interface TierSuggestion {
   key: string;
   name: string;
-  weeks: number;
+  weeks: [number, number];
 }
 
 export interface LearningPath {
@@ -77,7 +79,8 @@ export interface LearningPath {
   kind: string;
   reason: string;
   total_hours: number;
-  estimated_weeks: number | null;
+  estimated_weeks: [number, number] | null;
+  portal_weeks: [number, number] | null;
   steps: PathStep[];
   prerequisites: PathPrereq[];
   skipped: SkippedItem[];
@@ -117,7 +120,22 @@ export interface QuickReply {
 export type Phase = 'intake' | 'recommended';
 export type Intent = 'intake' | 'profile_paste' | 'recommend' | 'followup' | 'faq' | 'offtopic' | 'smalltalk';
 
-export type GuardInfo = Record<string, unknown>;
+/** Diagnostics from link_guard; every field optional (older servers omit some). */
+export interface GuardInfo {
+  removed_urls?: string[];
+  unknown_names?: string[];
+  unsupported_numbers?: string[];
+  regenerated?: boolean;
+  fallback?: boolean;
+  [k: string]: unknown;
+}
+
+/** SSE `plan` event: deterministic cards/path, sent before the prose; `final` repeats and overwrites them. */
+export interface PlanPayload {
+  recommendations: RecommendationCard[];
+  prerequisites: RecommendationCard[];
+  path: LearningPath | null;
+}
 
 export interface FinalPayload {
   message: string;
@@ -168,9 +186,10 @@ export interface ForgetResult {
   profile_deleted: boolean;
 }
 
-/** Decoded SSE events from POST /chat, in order: status*, token*, final | error, done. */
+/** Decoded SSE events from POST /chat, in order: status*, plan?, token*, final | error, done. */
 export type ChatEvent =
   | { event: 'status'; data: { node: string } }
+  | { event: 'plan'; data: PlanPayload }
   | { event: 'token'; data: { text: string } }
   | { event: 'final'; data: FinalPayload }
   | { event: 'error'; data: { code: string; message: string } }

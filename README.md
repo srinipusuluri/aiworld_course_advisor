@@ -85,7 +85,8 @@ API endpoints and the SSE event schema are in [docs/API.md](docs/API.md).
 
 ## Known limitations
 
-- **Latency.** On qwen3:8b a turn takes about 5–20 s, and the first words appear only after the whole answer is checked.
+- **Latency.** On qwen3:8b a turn takes about 5–20 s. The recommendation cards appear early (a `plan` event, a few seconds in), but the written explanation streams only after the whole answer has been checked.
+- **Time estimates.** The portal's own "study hours" label (lessons × 6) contradicts its stated durations, so the advisor shows the portal's weeks, scaled by the student's weekly hours, and labels them rough.
 - **No deep links.** The portal has no per-course URLs, so "Open in portal" goes to the home page with a breadcrumb ("Programs → Generative AI → Course 2"). The guides and books link directly. Deep links need about five lines of hash routing in the portal; the advisor already has a `mode: deep` switch in `kb-builder/links.yaml`.
 - **Curated data.** The portal doesn't state program prerequisites, the MLOps role's details, or which program teaches which skill. These are hand-curated in `kb-builder/overrides.yaml`, and the agent labels them as advice, not portal rules.
 - **Small-model prose.** The 8B model's wording can be clumsy. Facts come from the plan data.

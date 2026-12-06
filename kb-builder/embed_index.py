@@ -24,7 +24,7 @@ def chunks(cat):
             program_id=p["id"], level=p["level"], name=p["name"], url=p["link"]["url"], breadcrumb=p["link"]["breadcrumb"])
     for c in cat["courses"]:
         p = P[c["program_id"]]
-        add(c["id"], "course", f"Course {c['number']}: {c['name']} in {p['name']} ({p['level']}). {c['lesson_count']} lessons, ~{c['study_hours']} study hours. "
+        add(c["id"], "course", f"Course {c['number']}: {c['name']} in {p['name']} ({p['level']}). {c['lesson_count']} lessons. "
             "Lessons: " + "; ".join(l["title"] for l in cat["lessons"] if l["course_id"] == c["id"]),
             program_id=p["id"], course_id=c["id"], level=p["level"], name=c["name"], url=c["link"]["url"], breadcrumb=c["link"]["breadcrumb"])
     for l in cat["lessons"]:

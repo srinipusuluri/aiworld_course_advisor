@@ -53,3 +53,15 @@ describe('SseParser', () => {
     await expect((async () => { for await (const e of readEvents(mk(bad))) void e; })()).rejects.toThrow(/recommendations\[0\]/);
   });
 });
+
+describe('plan event', () => {
+  it('is decoded between status and final', async () => {
+    const plan = { recommendations: finalPayload.recommendations, prerequisites: [], path: finalPayload.path };
+    const text = `event: status\ndata: {"node":"plan_path"}\n\nevent: plan\ndata: ${JSON.stringify(plan)}\n\nevent: future_thing\ndata: {}\n\nevent: final\ndata: ${JSON.stringify(finalPayload)}\n\nevent: done\ndata: {}\n\n`;
+    const bytes = new TextEncoder().encode(text);
+    const body = new ReadableStream<Uint8Array>({ start(c) { c.enqueue(bytes); c.close(); } });
+    const names: string[] = [];
+    for await (const ev of readEvents(body)) names.push(ev.event);
+    expect(names).toEqual(['status', 'plan', 'final', 'done']);
+  });
+});

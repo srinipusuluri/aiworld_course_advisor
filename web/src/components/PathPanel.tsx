@@ -5,6 +5,10 @@ import type { PlanState } from '../state/useAdvisor';
 
 const GraphView = lazy(() => import('./GraphView'));
 
+function weeksText([a, b]: [number, number]): string {
+  return a === b ? `${a}` : `${a}\u2013${b}`;
+}
+
 function humanize(id: string, known: ProfileSummary | null, path: LearningPath | null): string {
   const k = known?.known_programs.find((p) => p.id === id);
   if (k) return k.name;
@@ -50,17 +54,20 @@ function PathBlock({ plan, profile }: { plan: PlanState; profile: ProfileSummary
       <p className="muted small">{path.reason}</p>
       {path.steps.length === 0 ? <p className="muted">Nothing left to take: you already cover this goal.</p> : (
         <ol className="steps">
-          {path.steps.map((s) => (<li key={`${s.order}-${s.program_id}`}><span>{s.name}</span><span className="muted">{s.hours} h</span></li>))}
+          {path.steps.map((s) => (<li key={`${s.order}-${s.program_id}`}><span>{s.name}</span></li>))}
         </ol>
       )}
-      <p className="totals"><strong>{path.total_hours} h</strong> total{path.estimated_weeks !== null && <> &middot; about <strong>{path.estimated_weeks} weeks</strong> at your pace</>}</p>
+      <p className="totals" data-testid="path-totals">
+        {path.portal_weeks && path.portal_weeks[1] > 0 && <><strong>{weeksText(path.portal_weeks)} weeks</strong> as the portal plans it (for 3&ndash;5 hours a week)</>}
+        {path.estimated_weeks && <>{path.portal_weeks ? ' · ' : ''}roughly <strong>{weeksText(path.estimated_weeks)} weeks</strong> at your pace (rough estimate)</>}
+      </p>
       {path.tier_suggestion && (
-        <p className="tier">Suggested plan: <strong>{path.tier_suggestion.name}</strong> (~{path.tier_suggestion.weeks} weeks)</p>
+        <p className="tier">Suggested plan: <strong>{path.tier_suggestion.name}</strong> (~{weeksText(path.tier_suggestion.weeks)} weeks)</p>
       )}
       {path.prerequisites.length > 0 && (
         <>
           <h4>Optional prerequisites</h4>
-          <ul className="plain">{path.prerequisites.map((p) => <li key={p.program_id}>{p.name} <span className="muted">{p.hours} h</span></li>)}</ul>
+          <ul className="plain">{path.prerequisites.map((p) => <li key={p.program_id}>{p.name}</li>)}</ul>
         </>
       )}
       {path.skipped.length > 0 && (

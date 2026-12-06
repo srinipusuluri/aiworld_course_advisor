@@ -4,11 +4,13 @@ from advisor_core import graph_ops as go, kbpaths
 
 
 def test_estimate_weeks():
-    assert go.estimate_weeks(100, 5) == 20
-    assert go.estimate_weeks(101, 5) == 21
-    assert go.estimate_weeks(0, 5) == 0
+    assert go.estimate_weeks([16, 22], 4) == [16, 22]     # the portal's own planning pace (3-5 h/week, midpoint 4)
+    assert go.estimate_weeks([16, 22], 8) == [8, 11]
+    assert go.estimate_weeks([8, 12], 5) == [7, 10]
+    assert go.estimate_weeks([1, 2], 40) == [1, 1]
+    assert go.estimate_weeks([0, 0], 5) == [0, 0]
     with pytest.raises(ValueError):
-        go.estimate_weeks(10, 0)
+        go.estimate_weeks([10, 12], 0)
 
 
 def test_kb_dir_env(monkeypatch, tmp_path):

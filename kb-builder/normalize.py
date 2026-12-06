@@ -3,7 +3,7 @@ import re, yaml
 from common import RAW, BUILD, KB, load, dump, PORTAL_URL
 
 LEVELS = ["Foundation", "Intermediate", "Advanced", "Specialization"]
-HOURS_PER_LESSON = 6  # portal constant RP_HOURS_PER_LESSON
+HOURS_PER_LESSON = 6  # portal constant RP_HOURS_PER_LESSON: a nominal "~N study hours" label, NOT consistent with program durations (ML: 660 "h" in 16-22 weeks)
 DETAIL_CAP = 700  # chars of LESSON_DETAILS long-form kept per lesson (chunk cap ~1200 incl. title/summary)
 
 
@@ -123,7 +123,7 @@ def main():
     admissions = {"id": "admissions", "heading": adm["heading"], "timeline": [{"date": d, "event": e} for d, e in adm["timeline"]],
                   "how_steps": adm["how_steps"], "who_for": adm["who_for"]}
 
-    cat = {"meta": {"portal_url": PORTAL_URL, "gh_base": r["GH"], "books_base": base, "agent_guides_base": agent_base, "hours_per_lesson": HOURS_PER_LESSON, "link_mode": mode,
+    cat = {"meta": {"portal_url": PORTAL_URL, "gh_base": r["GH"], "books_base": base, "agent_guides_base": agent_base, "hours_per_lesson": HOURS_PER_LESSON, "portal_pace_hours_per_week": [3, 5], "study_hours_note": "lessons x 6 is the portal's nominal label (RP_HOURS_PER_LESSON); it contradicts program durations and is not shown to students", "link_mode": mode,
                     "counts": {"programs": len(programs), "courses": len(courses), "lessons": len(lessons), "roles": len(roles),
                                "backgrounds": len(backgrounds), "tiers": len(tiers), "guides": len(guides), "books": len(books), "agent_guides": len(agent_guides), "faq": len(faq),
                                "glossary": len(glossary)}},

@@ -1,7 +1,7 @@
 import itertools
 import networkx as nx
 import pytest
-from advisor_core import graph_ops as go
+from advisor_core import graph_ops as go, kbpaths
 
 
 def test_no_orphans(G):
@@ -247,9 +247,33 @@ def test_links_and_resources_in_steps(G, catalog):
 
 def test_estimated_weeks_and_portal_weeks(G):
     r = go.learning_path("dev", "aieng", tier="m3", hours_per_week=10)
-    assert r["estimated_weeks"]["weeks"] == -(-r["total_hours"] // 10)
+    lo, hi = r["portal_weeks"]
+    assert r["estimated_weeks"]["weeks"] == go.estimate_weeks([lo, hi], 10)
     assert r["portal_weeks"] == G.nodes["program:genai"]["weeks"]
     assert go.learning_path("dev", "aieng", tier="week")["portal_weeks"] == [1, 2]
     assert go.learning_path("dev", "aieng")["estimated_weeks"] is None
     with pytest.raises(ValueError):
         go.learning_path("dev", "aieng", hours_per_week=0)
+
+
+def test_displayed_weeks_are_consistent_with_portal_duration(G):
+    """Sanity: no program's displayed weeks may blow past what the portal tells students (regression: ML showed 110 'weeks' at 10 h/week)."""
+    import re
+    import json
+    cat = json.loads((kbpaths.kb_dir() / "catalog.json").read_text())
+    dur = {p["id"]: p["duration"] for p in cat["programs"]}
+    for pid, d in [(n, d) for n, d in G.nodes(data=True) if d["type"] == "Program"]:
+        ub = max(int(x) for x in re.findall(r"\d+", dur[pid]))
+        a, b = go.estimate_weeks(d["weeks"], 10)
+        assert b <= 2 * ub, (pid, dur[pid], (a, b))
+        step = go.learning_path("new", pid, hours_per_week=10)
+        assert step["steps"], pid
+        assert step["estimated_weeks"]["weeks"][1] <= 2 * step["portal_weeks"][1]
+        assert step["portal_weeks"][1] <= sum(int(max(re.findall(r"\d+", dur[s["id"]]), key=int)) for s in step["steps"])
+
+
+def test_ml_and_career_switcher_timelines_are_portal_scale(G):
+    ml = go.learning_path("new", "program:ml", hours_per_week=5)
+    assert ml["portal_weeks"][1] < 200 and ml["estimated_weeks"]["weeks"][1] < 200
+    sw = go.learning_path("new", "aieng", hours_per_week=5)
+    assert sw["estimated_weeks"]["weeks"][1] <= 2 * sw["portal_weeks"][1]

@@ -11,6 +11,8 @@ function ExtLink({ href, children, className }: { href: string; children: React.
   );
 }
 
+const wk = ([a, b]: [number, number]) => (a === b ? `${a}` : `${a}\u2013${b}`);
+
 export function RecommendationCardView({ card, optionalPrereq = false }: { card: RecommendationCard; optionalPrereq?: boolean }) {
   const title = card.kind === 'course' && card.course_name ? card.course_name : card.name;
   const evidence = card.evidence.length > 0 ? card.evidence : card.why.map((t) => ({ kind: '', text: t }));
@@ -27,9 +29,8 @@ export function RecommendationCardView({ card, optionalPrereq = false }: { card:
         {(card.prerequisite || optionalPrereq) && <span className="badge warn">Prerequisite</span>}
       </header>
       <ul className="stats" aria-label="Program facts">
-        <li><strong>{card.hours} h</strong>{' '}<span>total</span></li>
-        {card.estimated_weeks !== null && <li><strong>~{card.estimated_weeks} weeks</strong>{' '}<span>at your pace</span></li>}
-        {card.portal_weeks && <li><strong>{card.portal_weeks[0]}&ndash;{card.portal_weeks[1]} weeks</strong>{' '}<span>Portal range</span></li>}
+        {card.portal_weeks && <li><strong>{wk(card.portal_weeks)} weeks</strong>{' '}<span>Portal duration (3&ndash;5 h/week)</span></li>}
+        {card.estimated_weeks !== null && <li><strong>~{wk(card.estimated_weeks)} weeks</strong>{' '}<span>at your pace (rough estimate)</span></li>}
       </ul>
       {evidence.length > 0 && (
         <>

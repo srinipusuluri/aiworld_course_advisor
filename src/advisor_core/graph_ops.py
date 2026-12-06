@@ -9,6 +9,7 @@ PREREQ rules (see kb-builder/graph.py for how edges are built):
 from __future__ import annotations
 
 import json
+import math
 import re
 from functools import lru_cache
 from pathlib import Path
@@ -141,13 +142,21 @@ def _links(G, node):
             "agent_guides": [x for x in comp if G.nodes[x["id"]]["type"] == "AgentGuide"]}
 
 
-def estimate_weeks(hours: float, hours_per_week: float) -> int:
-    """Calendar weeks needed at a given weekly pace: ceil(hours / hours_per_week).
-    `hours` follows the portal formula (lessons x RP_HOURS_PER_LESSON=6). The portal itself shows the inverse
-    (rpPace: hours / duration-weeks) and per-program duration ranges (progWeeks); those are returned as `portal_weeks`."""
+# The portal's own planning pace: "Study 3-5 hrs/week" (admissions) and the Roles tab's "3-5 hours" option (value 4).
+# Program durations (`duration`, progWeeks) are planned at that pace; the portal says "more weekly hours shorten the path".
+PORTAL_PACE_HPW = 4.0
+
+
+def estimate_weeks(portal_weeks, hours_per_week: float) -> list[int]:
+    """Rough [min, max] calendar weeks at the student's pace: the portal's planned weeks (which assume ~3-5 h/week, midpoint
+    PORTAL_PACE_HPW) scaled by PORTAL_PACE_HPW / hours_per_week. NOT lessons x 6: the portal's '~N study hours' (RP_HOURS_PER_LESSON)
+    is a nominal label that contradicts its own durations (Machine Learning: 660 'hours' in 16-22 weeks)."""
     if hours_per_week is None or hours_per_week <= 0:
         raise ValueError("hours_per_week must be > 0")
-    return int(-(-hours // hours_per_week)) if hours > 0 else 0
+    lo, hi = portal_weeks
+    f = PORTAL_PACE_HPW / hours_per_week
+    a = max(1, math.ceil(lo * f)) if lo > 0 else 0
+    return [a, max(a, math.ceil(hi * f)) if hi > 0 else 0]
 
 
 def _program_step(G, p, reason, **extra):
@@ -310,12 +319,12 @@ def learning_path(background: str, role: str, known_programs=(), tier: str | Non
         out["portal_weeks"] = list(tw) if tw else None
     else:
         out["portal_weeks"] = [sum(x["portal_weeks"][i] for x in out["steps"]) for i in (0, 1)] if out["steps"] else [0, 0]
-    if hours_per_week:
-        out["estimated_weeks"] = {"hours_per_week": hours_per_week, "weeks": estimate_weeks(out["total_hours"], hours_per_week),
-                                  "recommended_first_weeks": estimate_weeks(out["recommended_first_hours"], hours_per_week),
-                                  "formula": "ceil(total_hours / hours_per_week); hours = lessons x 6 (portal RP_HOURS_PER_LESSON)"}
+    if hours_per_week and out["portal_weeks"] and out["portal_weeks"][1] > 0:
+        out["estimated_weeks"] = {"hours_per_week": hours_per_week, "weeks": estimate_weeks(out["portal_weeks"], hours_per_week),
+                                  "formula": f"portal planned weeks x {PORTAL_PACE_HPW:g} / hours_per_week (portal plans for 3-5 h/week); rough estimate"}
         for x in out["steps"] + out["recommended_first"]:
-            x["estimated_weeks"] = estimate_weeks(x["hours"], hours_per_week)
+            if x.get("portal_weeks"):
+                x["estimated_weeks"] = estimate_weeks(x["portal_weeks"], hours_per_week)
     if not out["steps"]:
         out["empty_reason"] = "all_target_programs_already_known_or_assumed" if plan else "role_has_no_path_for_tier"
     return out

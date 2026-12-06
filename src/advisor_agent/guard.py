@@ -158,7 +158,11 @@ def unsupported_numbers(text: str, facts_text: str, hours_per_week: float | None
         vals = [_f(v) for v in m.groups() if v]
         if any(v not in allowed for v in vals):
             bad.append(m.group(0).strip())
+    norm = lambda x: re.sub(r"\s*(?:-|–|to)\s*", "-", re.sub(r"\b(?:a|per|each|every|/)\s*week", "week", x.lower()))
+    facts_norm = norm(facts_text or "")
     for m in _PER_WEEK.finditer(text):   # "N hours a week" is a claim about the student: must be what they said
+        if re.search(r"(?:-|–|to)", m.group(0)) and norm(m.group(0)).replace("hours", "hour") in facts_norm.replace("hours", "hour"):
+            continue    # a range quoted from the facts (e.g. the portal's own "3-5 hours a week" planning pace), not a claim about the student
         v = _f(m.group(1))
         if (v != float(hours_per_week)) if hours_per_week else (v > 40 or v not in allowed):
             bad.append(m.group(0).strip())

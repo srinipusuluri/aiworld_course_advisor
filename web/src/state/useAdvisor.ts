@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AdvisorClient, ApiError, friendlyMessage, parseFinal, resolveApiBase } from '../api';
-import type { FinalPayload, LearningPath, ProfileSummary, QuickReply, RecommendationCard } from '../api';
+import type { FinalPayload, LearningPath, PlanPayload, ProfileSummary, QuickReply, RecommendationCard } from '../api';
 import { statusLabel } from '../lib/labels';
 import { clearAll, loadConsent, loadIdentity, newThread, saveConsent } from '../lib/identity';
 import type { Identity } from '../lib/identity';
@@ -12,6 +12,8 @@ export interface ChatMessage {
   streaming?: boolean;
   stopped?: boolean;
   final?: FinalPayload;
+  /** cards/path from the early SSE `plan` event; `final` supersedes it */
+  early?: PlanPayload;
   /** error shown inline as an assistant-side notice */
   error?: string;
 }
@@ -57,7 +59,10 @@ function derivePlan(msgs: ChatMessage[]): { plan: PlanState | null; profile: Pro
   let quick: QuickReply[] = [];
   let returning = false;
   for (const m of msgs) {
-    if (!m.final) continue;
+    if (!m.final) {
+      if (m.early?.path) plan = { path: m.early.path, cards: m.early.recommendations, prerequisites: m.early.prerequisites };
+      continue;
+    }
     profile = m.final.profile;
     quick = m.final.quick_replies;
     returning = returning || m.final.returning;
@@ -131,12 +136,15 @@ export function useAdvisor() {
       for await (const ev of client.chat({ student_id: studentId, thread_id: threadId, message: trimmed, consent_stored: consentRef.current }, ctl.signal)) {
         if (ev.event === 'status') {
           setProgress(statusLabel(ev.data.node));
+        } else if (ev.event === 'plan') {
+          const early = ev.data;
+          patch(aid, (m) => ({ ...m, early }));
         } else if (ev.event === 'token') {
           const piece = ev.data.text;
           patch(aid, (m) => ({ ...m, text: m.text + piece }));
         } else if (ev.event === 'final') {
           const fin = ev.data;
-          patch(aid, (m) => ({ ...m, text: fin.message || m.text, final: fin, streaming: false }));
+          patch(aid, (m) => ({ ...m, text: fin.message || m.text, final: fin, early: undefined, streaming: false }));
         } else if (ev.event === 'error') {
           fail(aid, new ApiError(500, ev.data.code, ev.data.message));
         }
@@ -190,7 +198,10 @@ export function useAdvisor() {
     try {
       await client.forget(idRef.current.studentId);
     } catch (e) {
-      setNotice(`Could not delete your data: ${friendlyMessage(e)} Nothing was cleared on this device either, so you can try again.`);
+      const busy = e instanceof ApiError && e.code === 'busy';
+      setNotice(busy
+        ? 'Your last message is still being answered, so your data was not deleted yet. Wait a few seconds for the reply to finish, then try again. Nothing was cleared on this device.'
+        : `Could not delete your data: ${friendlyMessage(e)} Nothing was cleared on this device either, so you can try again.`);
       return false;
     }
     try { localStorage.removeItem(`${STORE_KEY}.${idRef.current.threadId}`); } catch { /* ignore */ }
