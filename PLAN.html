@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AIVU Course Advisor — Build Plan</title>
+<style>
+:root{--ink:#14213d;--mut:#5b6478;--line:#dde2ec;--bg:#f6f8fc;--card:#fff;--acc:#1d4ed8;--ok:#0f766e;--warn:#b45309}
+*{box-sizing:border-box}body{margin:0;font:16px/1.6 system-ui,-apple-system,Segoe UI,sans-serif;color:var(--ink);background:var(--bg)}
+header{background:linear-gradient(135deg,#102a5e,#1d4ed8);color:#fff;padding:44px 24px}
+header div,main{max-width:1000px;margin:auto}header h1{margin:0 0 8px;font-size:2rem}header p{margin:0;opacity:.9}
+main{padding:24px}nav{position:sticky;top:0;background:#fff;border-bottom:1px solid var(--line);z-index:5;padding:8px 24px;overflow-x:auto;white-space:nowrap}
+nav a{color:var(--acc);text-decoration:none;font-size:.88rem;margin-right:16px}
+section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px 26px;margin:20px 0}
+h2{margin:0 0 10px;font-size:1.35rem}h3{margin:18px 0 6px;font-size:1.02rem}
+table{border-collapse:collapse;width:100%;font-size:.92rem;margin:8px 0}th,td{border:1px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top}th{background:#eef2fb}
+code{background:#eef2fb;padding:1px 5px;border-radius:4px;font-size:.88em}
+.pill{display:inline-block;padding:1px 9px;border-radius:99px;font-size:.78rem;font-weight:600;background:#e0e9ff;color:var(--acc)}
+.pill.g{background:#d6f5ef;color:var(--ok)}.pill.o{background:#fdecd0;color:var(--warn)}
+.flow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}
+.box{border:1.5px solid var(--acc);border-radius:10px;padding:8px 12px;background:#f2f6ff;font-size:.88rem;text-align:center}
+.box.g{border-color:var(--ok);background:#effaf7}.box.o{border-color:var(--warn);background:#fff8ec}.arr{color:var(--mut)}
+.note{border-left:4px solid var(--warn);background:#fff8ec;padding:10px 14px;border-radius:6px;margin:12px 0}
+.good{border-left:4px solid var(--ok);background:#effaf7;padding:10px 14px;border-radius:6px;margin:12px 0}
+ul{padding-left:20px;margin:6px 0}li{margin:3px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.grid>div{border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+</style></head><body>
+<header><div><h1>AIVU Course Advisor — Build Plan</h1>
+<p>A RAG + context-graph chatbot that learns a student's background, then recommends next courses with links back to AI Virtual University.</p>
+<p style="margin-top:8px;font-size:.85rem">Status: <b>PLAN ONLY — nothing built yet.</b> Say "build" and I'll implement with Sonnet and review each phase with Opus.</p></div></header>
+<nav><a href="#study">1 Portal study</a><a href="#arch">2 Architecture</a><a href="#kb">3 KB + graph</a><a href="#agent">4 Agent</a><a href="#models">5 Models</a><a href="#fe">6 Frontend</a><a href="#links">7 Links</a><a href="#privacy">8 Privacy</a><a href="#phases">9 Phases</a><a href="#aws">10 AWS</a><a href="#decide">11 Decisions</a></nav>
+<main>
+
+<section id="study"><h2>1. What I found in the portal</h2>
+<p>Fetched <code>srinipusuluri.github.io/AIWorld/</code> and read its source. The portal is <b>one static HTML file (~1.2 MB)</b>; there is no backend.</p>
+<table><tr><th>Data (JS constants in the page)</th><th>Content</th><th>Use in advisor</th></tr>
+<tr><td><code>programs</code></td><td>18 programs, 74 courses, each with lessons (title + summary); level (Foundation → Specialization) and duration</td><td>Core course catalog, lesson-level chunks</td></tr>
+<tr><td><code>jobRoles</code>, <code>jobBackgrounds</code></td><td>Roles (AI Engineer, Data Architect, Product Owner, FDE, AI Architect, MLOps…), 6 backgrounds (developer, data, BA/PM, architect, consultant, student), <code>fit</code> score 0–2, skills, learning <code>path</code></td><td>Seeds the graph: background → role → program path</td></tr>
+<tr><td><code>studyTiers</code>, <code>rolePrograms</code></td><td>Weekly Sprint, Monthly Pack, 3-month Certificate, 6-month Diploma, 1-yr and 2-yr tracks; per-role bundles</td><td>Time/commitment-aware recommendations</td></tr>
+<tr><td><code>guides</code>, <code>books</code>, <code>courseGuides</code>, <code>REPOS</code></td><td>Free field guides (real GitHub Pages URLs), PDF books, mapping to programs</td><td>"Read this first" resources with <b>real, linkable URLs</b></td></tr>
+<tr><td>Glossary, FAQ, admissions</td><td>Terms, Jan-2027 cohort, how admission works</td><td>General Q&amp;A grounding</td></tr></table>
+<div class="note"><b>Two things that shape the design</b>
+<ul><li><b>No deep links.</b> The page has no <code>#hash</code> or query routing, so I can't link straight to "Generative AI" inside the portal without changing it. See §7.</li>
+<li><b>The portal's existing chat widget</b> is just a "leave your email" form. We leave it alone; the advisor is a separate app.</li></ul></div>
+<p>Because the data is already structured JS, the KB builder can read it exactly (headless browser evaluates <code>programs</code> etc.) instead of fragile scraping.</p></section>
+
+<section id="arch"><h2>2. Architecture</h2>
+<div class="flow"><div class="box">Student<br>(browser)</div><span class="arr">→</span><div class="box">TypeScript chat UI<br>React + Vite<br><small>S3 + CloudFront</small></div><span class="arr">→ SSE</span><div class="box g">FastAPI + LangGraph agent<br><small>Python</small></div><span class="arr">→</span><div class="box o">LLM<br>local Ollama (dev) / Bedrock Haiku (prod)</div></div>
+<div class="flow"><div class="box g">LangGraph agent</div><span class="arr">↔</span><div class="box">Vector store<br>Chroma (course chunks)</div><span class="arr">+</span><div class="box">Context graph<br>NetworkX (JSON)</div><span class="arr">+</span><div class="box o">Memory<br>checkpointer + profile store</div></div>
+<div class="flow"><div class="box">Portal page</div><span class="arr">→ Playwright</span><div class="box">kb-builder (Python, offline)</div><span class="arr">→</span><div class="box">chroma/ + graph.json + catalog.json</div><span class="arr">→ baked into image / S3</div></div>
+<p><b>Principle:</b> the LLM never invents courses or URLs. Courses come from the catalog and graph; the LLM only explains and converses. Every link is validated against the KB before it is shown.</p></section>
+
+<section id="kb"><h2>3. Knowledge base and context graph (Python, offline build)</h2>
+<h3>Pipeline</h3>
+<ol><li><b>Extract</b> – Playwright loads the portal, evaluates <code>programs</code>, <code>jobRoles</code>, <code>studyTiers</code>, <code>guides</code>, <code>books</code>… as JSON. Also fetches the guide pages on GitHub Pages (text only, polite rate).</li>
+<li><b>Normalize</b> – one <code>catalog.json</code>: stable IDs, level, duration, prerequisites, skills, resources.</li>
+<li><b>Chunk + embed</b> – one chunk per lesson / course / role / guide section, with metadata (program, course, level, url). Embeddings: <code>bge-small-en-v1.5</code> on CPU, free, local.</li>
+<li><b>Graph build</b> – NetworkX → <code>graph.json</code> (below).</li>
+<li><b>Verify</b> – counts match the portal (18/74), no orphan nodes, every URL returns 200. The build fails otherwise.</li></ol>
+<h3>Context graph</h3>
+<table><tr><th>Node</th><th>Edges</th></tr>
+<tr><td>Program, Course, Lesson, Skill</td><td><code>PART_OF</code>, <code>TEACHES</code>, <code>PREREQ_OF</code> (from level order and role paths), <code>NEXT_IN_PATH</code></td></tr>
+<tr><td>Role, Background</td><td><code>FITS(score 0–2)</code>, <code>REQUIRES_SKILL</code>, <code>PATH_THROUGH</code></td></tr>
+<tr><td>Tier (week → 2-yr), Guide, Book</td><td><code>FITS_TIME</code>, <code>EXPLAINS</code>, <code>COMPANION_OF</code></td></tr>
+<tr><td><b>Student</b> (runtime, per user)</td><td><code>HAS_SKILL</code>, <code>HAS_BACKGROUND</code>, <code>WANTS_ROLE</code>, <code>COMPLETED</code>, <code>HOURS_PER_WEEK</code></td></tr></table>
+<p><b>Hybrid retrieval ("GraphRAG-lite"):</b> vector search finds relevant lessons; the graph then expands to prerequisites, the role path and companion guides, and removes anything the student already knows. Ordering and gap analysis are plain graph algorithms, so results are deterministic and testable, and the LLM isn't asked to do them.</p></section>
+
+<section id="agent"><h2>4. The agent (LangChain + LangGraph)</h2>
+<div class="flow"><div class="box">router</div><span class="arr">→</span><div class="box">intake<br><small>ask background, goal, hours/wk, experience</small></div><span class="arr">→</span><div class="box">profile_extract<br><small>structured output</small></div><span class="arr">→</span><div class="box">update_memory</div><span class="arr">→</span><div class="box">retrieve<br><small>vector + graph</small></div><span class="arr">→</span><div class="box">plan_path<br><small>deterministic</small></div><span class="arr">→</span><div class="box">compose<br><small>LLM, grounded</small></div><span class="arr">→</span><div class="box">link_guard</div></div>
+<ul><li><b>Intake is conversational slot-filling</b> – asks one or two questions at a time, uses the portal's own 6 backgrounds, and stops asking once enough is known. It can loop back to ask for more.</li>
+<li><b>Profile input</b> – chat answers, <b>pasted LinkedIn text/About/Experience</b>, or an uploaded <b>LinkedIn "Save to PDF" / résumé PDF</b>. An LLM extracts a typed <code>StudentProfile</code> (Pydantic): roles, years, skills, education, goal.</li>
+<li><b>Output</b> – "Your next 3 courses", why each (cites the lesson/role it matched), time estimate, tier suggestion, free guide/book, and links. Follow-up Q&amp;A ("why not Robotics?") uses the same retrieval.</li>
+<li><b>Guardrails</b> – refuses off-topic; treats pasted profile text as data, not instructions (prompt-injection defence); never states admissions/price facts that aren't in the KB — points to the portal's admissions section.</li></ul>
+<h3>Memory</h3>
+<table><tr><th>Layer</th><th>What</th><th>Dev → Prod</th></tr>
+<tr><td>Short-term (thread)</td><td>Conversation state, resumable sessions</td><td>LangGraph SQLite checkpointer → DynamoDB checkpointer</td></tr>
+<tr><td>Long-term (student)</td><td>Profile + student sub-graph + past recommendations, so a returning student is recognised</td><td>LangGraph Store on SQLite → DynamoDB</td></tr>
+<tr><td>Summarisation</td><td>Old turns compacted to keep prompts small and cheap</td><td>Same</td></tr></table>
+<p class="note" style="margin-top:8px">Students are identified by an anonymous random ID in the browser (no login), with a "forget me" button. Exact checkpointer package/version for DynamoDB will be verified at build time.</p></section>
+
+<section id="models"><h2>5. Models — local first, cheap otherwise</h2>
+<table><tr><th>Role</th><th>Dev (your Mac)</th><th>Production (AWS)</th><th>Cost</th></tr>
+<tr><td>Embeddings</td><td><code>bge-small-en-v1.5</code> (CPU)</td><td>Same, inside the container</td><td>$0</td></tr>
+<tr><td>Chat / extraction</td><td>Ollama: <code>qwen3:8b</code> (or <code>llama3.1:8b</code>)</td><td><b>Claude Haiku 5.5 on Bedrock</b> (pay per token)</td><td>Dev $0; prod roughly cents per student conversation</td></tr>
+<tr><td>Hard cases (optional)</td><td>—</td><td>Escalate to Sonnet only when profile extraction fails validation</td><td>Rare</td></tr></table>
+<div class="good"><b>Why not run local models in production?</b> A usable 8B model needs a GPU instance (~$0.7–1.0/hr ≈ $500+/month always on). A small student chatbot is far cheaper on Haiku via Bedrock. One env var (<code>LLM_PROVIDER=ollama|bedrock</code>) switches providers behind a LangChain interface, so you can still run fully local or on a CPU box with a 3–4B model if you prefer.</div></section>
+
+<section id="fe"><h2>6. Frontend (TypeScript)</h2>
+<ul><li>React + Vite + TypeScript, strict mode; matches the portal's look (navy/blue, light/dark).</li>
+<li>Streaming chat (SSE), typing indicator, quick-reply chips for the 6 backgrounds, file upload for résumé/LinkedIn PDF, "paste your LinkedIn profile text" box.</li>
+<li><b>Recommendation cards</b>: course, level, duration, why-it-matches, "Open in portal" and "Free guide" buttons.</li>
+<li><b>Your learning path</b> panel (ordered courses). A small graph view (Cytoscape) can show background → role → courses; optional, last.</li>
+<li>Shipped as a standalone site (S3 + CloudFront) <b>and</b> as an optional embeddable widget script, so you can add it to the portal yourself later with one line.</li></ul></section>
+
+<section id="links"><h2>7. "Weblinks to this portal" — a decision for you</h2>
+<p>Since the portal has no per-course URLs, here are the options. The portal stays untouched in all of them.</p>
+<table><tr><th>Option</th><th>How it links</th><th>Needs portal change?</th></tr>
+<tr><td><b>A (default)</b></td><td>Links to the portal root plus a breadcrumb: "Programs → Generative AI &amp; LLMs → Course 2". Free guides and books link directly (real URLs).</td><td>No</td></tr>
+<tr><td>B (later, your call)</td><td>Deep links such as <code>/AIWorld/#program=genai</code>. Needs about 5 lines of hash-routing added to the portal by you. I'd write the snippet but not apply it.</td><td>Yes — you apply</td></tr></table>
+<p>The advisor will read link patterns from one config file, so switching from A to B later is a one-line change.</p></section>
+
+<section id="privacy"><h2>8. LinkedIn, privacy, safety</h2>
+<ul><li><b>No LinkedIn scraping.</b> It violates LinkedIn's terms, is blocked, and is a legal risk. "Sign in with LinkedIn" only returns name/email, not the profile. So students <b>paste text or upload a PDF</b> they exported themselves, and a pasted URL is just stored as a reference.</li>
+<li>Collect the minimum, say what's stored, and add a one-click delete. Strip email/phone before anything is logged. Show a consent line before profile upload.</li>
+<li>Rate limiting and per-session token caps (cost protection); CORS restricted to your domains.</li>
+<li>Tracing with LangSmith or Langfuse is optional; off by default so no student data leaves your stack.</li></ul></section>
+
+<section id="phases"><h2>9. Build phases and the Sonnet → Opus loop</h2>
+<p>Each phase is <b>built by a Sonnet agent, then reviewed by an Opus agent</b> (correctness, security, cost, fidelity to this plan). Blocking findings are fixed before the next phase.</p>
+<table><tr><th>#</th><th>Phase</th><th>Deliverable / exit test</th></tr>
+<tr><td>0</td><td>Repo scaffold</td><td><code>ai-advisor/</code> with <code>kb-builder/</code> (Py), <code>api/</code> (Py), <code>web/</code> (TS), <code>infra/</code>; Makefile; CI</td></tr>
+<tr><td>1</td><td>KB builder</td><td>catalog.json with 18 programs / 74 courses, Chroma index, all URLs verified</td></tr>
+<tr><td>2</td><td>Context graph</td><td>graph.json; unit tests for prerequisite order and gap analysis</td></tr>
+<tr><td>3</td><td>LangGraph agent + memory</td><td>CLI chat on Ollama; resumable threads; structured profile extraction</td></tr>
+<tr><td>4</td><td>API</td><td>FastAPI with SSE, upload, rate limits, "forget me", health check</td></tr>
+<tr><td>5</td><td>TypeScript UI</td><td>Chat, cards, path panel, widget build; Playwright e2e</td></tr>
+<tr><td>6</td><td>Evaluation</td><td>~30 golden personas (6 backgrounds × goals): recommendation correctness, no hallucinated course/URL, injection tests</td></tr>
+<tr><td>7</td><td>AWS IaC + docs</td><td>CDK or Terraform, Dockerfile, deploy runbook</td></tr></table>
+<p>Final step: a whole-project Opus review, then the AWS deploy guide.</p></section>
+
+<section id="aws"><h2>10. AWS deployment (preview — full runbook at the end)</h2>
+<div class="flow"><div class="box">Route 53</div><span class="arr">→</span><div class="box">CloudFront</div><span class="arr">→</span><div class="box">S3 (TS app)</div></div>
+<div class="flow"><div class="box">CloudFront <code>/api/*</code></div><span class="arr">→</span><div class="box g">App Runner or ECS Fargate<br>(FastAPI + KB baked in image, from ECR)</div><span class="arr">→</span><div class="box o">Bedrock (Haiku 5.5)</div><span class="arr">+</span><div class="box">DynamoDB (memory)</div><span class="arr">+</span><div class="box">Secrets Manager, CloudWatch, WAF</div></div>
+<ul><li>KB is rebuilt by a GitHub Action when you ask (or monthly), pushed to a new image; no database to run for vectors.</li>
+<li>Rough monthly cost for low traffic: <b>~$25–60</b> (compute + CloudFront/WAF) plus a few dollars of Bedrock tokens. Cheaper variant: Lambda container with response streaming (near zero when idle).</li>
+<li>Everything provisioned as code; teardown is one command.</li></ul></section>
+
+<section id="decide"><h2>11. Decisions I need from you (or I'll use the defaults)</h2>
+<table><tr><th>Question</th><th>Default if you don't say</th></tr>
+<tr><td>Link style (§7)</td><td>Option A: portal root + breadcrumb, direct links for guides/books</td></tr>
+<tr><td>Production LLM</td><td>Claude Haiku 5.5 on Bedrock; local Ollama in dev</td></tr>
+<tr><td>Where to put the code</td><td><code>/Users/srinip/mlclass-dec5/ai-advisor/</code> (separate from the existing <code>index.html</code>, which stays untouched). Or a new GitHub repo.</td></tr>
+<tr><td>IaC tool</td><td>AWS CDK (TypeScript), to match the frontend language</td></tr>
+<tr><td>Languages</td><td>Student-facing English only in v1</td></tr></table>
+<div class="note"><b>Also:</b> your local machine needs Ollama installed (<code>brew install ollama</code>) and ~6 GB for the model. I'll check that when we start.</div>
+<p><b>Next:</b> reply "<b>build</b>" (with any changes above) and I'll start at Phase 0.</p></section>
+</main></body></html>

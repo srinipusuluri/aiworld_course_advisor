@@ -1,0 +1,15 @@
+# Link configuration (PLAN section 7). Switching Option A -> Option B is a one-line change: mode: deep
+mode: root            # root = Option A (portal root + breadcrumb) | deep = Option B (needs hash routing added to the portal by its owner)
+portal_url: https://srinipusuluri.github.io/AIWorld/
+breadcrumb_sep: " → "
+breadcrumb:
+  program: "Programs → {program}"
+  course: "Programs → {program} → Course {n}: {course}"
+# used only when mode == deep (portal does NOT support these today)
+deep:
+  program: "{portal_url}#program={program_id}"
+  course: "{portal_url}#program={program_id}&course={course_index}"
+# Direct (verified) resources. Book/agent-guide PDF base URLs are NOT configured here: normalize.py derives them from the
+# portal's own GH + REPOS constants (GH + <repo name> + "/"), so they follow the portal.
+books:
+  link_only_if_verified: true     # verify.py HEADs every PDF; a book that is not 200 fails the build

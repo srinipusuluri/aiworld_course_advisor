@@ -1,0 +1,11 @@
+name: ci
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync
+      # data/raw and data/build are gitignored: tests needing built artifacts skip; fixture-free tests run.
+      - run: uv run pytest -q -rs

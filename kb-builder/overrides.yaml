@@ -1,0 +1,93 @@
+# Curated data NOT present in the portal source. Everything here is an advisor-side decision, flagged `curated`.
+
+# Level-based prerequisites (encodes Foundation < Intermediate < Advanced < Specialization).
+# The portal has no explicit program-level prerequisites (only "Course i requires Course i-1" and
+# "the program's prerequisites"). Each edge must go from a lower-or-equal level to a higher level (tested).
+level_prereqs:
+  math: []
+  python: []
+  typescript: []
+  ml: []
+  nn: [ml]
+  genai: [python, ml]
+  cloud: [python]
+  aiops: [cloud]
+  advai: [genai]
+  agents: [genai]
+  langchain: [genai]
+  llmbuild: [nn, genai]
+  architect: [genai, cloud]
+  robotics: [python, ml]
+  quantum: [python, math]
+  claude: [genai]
+  governance: []      # entry point: portal puts it first in no path and lists it as policy-oriented
+  product: []         # entry point for business roles (portal: product is first in the PO bundles)
+
+# Skills a background is assumed to already have (skippable in learning_path, reported as skipped).
+background_assumed_programs:
+  dev: [python]
+  data: []
+  ba: []
+  arch: []
+  cust: []
+  new: []
+
+# jobRoles has no entry for the MLOps role (it only exists in rolePrograms, without fit/skills/path).
+mlops_overrides:
+  fit: {dev: 2, data: 2, arch: 1, cust: 1, new: 0, ba: 0}
+  path_from_bundle: y1          # ordered program list used as the role path
+  skills: ["CI/CD & Git workflows", "Cloud deployment & infrastructure", "Monitoring & observability", "ML pipelines & model serving"]
+
+# Skill -> programs that teach it (portal gives skill strings per role but no mapping). `kw` (regex over
+# course name + lesson titles) additionally links individual courses. Empty `programs` = honest portal gap.
+skills:
+  "Python (and/or TypeScript)":            {programs: [python, typescript], kw: "python|typescript"}
+  "LLM APIs & prompt engineering":         {programs: [genai], kw: "prompt|api"}
+  "RAG, embeddings & vector search":       {programs: [genai, advai], kw: "rag|retriev|embedding|vector"}
+  "Agents & tool calling (LangChain/LangGraph, MCP)": {programs: [agents, langchain, advai], kw: "agent|tool|mcp|langgraph"}
+  "Evals & observability":                 {programs: [genai, langchain], kw: "eval|observab|trac"}
+  "Cloud deployment & MLOps basics":       {programs: [cloud, aiops], kw: "deploy|mlops|cloud"}
+  "ML fundamentals":                       {programs: [ml], kw: "machine learning|supervised|regression|classification"}
+  "SQL & data modelling":                  {programs: [], kw: null}
+  "Pipelines & streaming (e.g. Spark, Kafka)": {programs: [cloud], kw: "pipeline|stream"}
+  "Lakehouse / warehouse platforms":       {programs: [], kw: null}   # no lesson anywhere mentions lakehouse/warehouse (checked) -> honest gap
+  "Embeddings & vector databases":         {programs: [genai, advai], kw: "embedding|vector"}
+  "Data governance, lineage & quality":    {programs: [governance], kw: "data|lineage|quality"}
+  "Privacy & security controls":           {programs: [governance, architect], kw: "privacy|security"}
+  "Cloud data services":                   {programs: [cloud], kw: "cloud|data"}
+  "Problem framing & discovery":           {programs: [product], kw: "problem|discovery|opportunit"}
+  "AI capabilities & limitations":         {programs: [product, genai], kw: "capabilit|limitation"}
+  "Metrics, evals & A/B testing":          {programs: [product], kw: "metric|eval|a/b"}
+  "Cost & ROI modelling":                  {programs: [product], kw: "cost|roi"}
+  "Responsible AI & risk":                 {programs: [governance, product], kw: "responsible|risk"}
+  "Agile delivery & backlog ownership":    {programs: [product], kw: "agile|backlog|delivery"}
+  "Stakeholder communication":             {programs: [product], kw: "stakeholder|communicat"}
+  "Strong Python and/or TypeScript":       {programs: [python, typescript], kw: "python|typescript"}
+  "APIs, integrations & auth":             {programs: [agents, typescript, claude], kw: "api|integrat|auth"}
+  "LLM apps, agents & MCP":                {programs: [agents, advai, claude], kw: "agent|mcp|llm app"}
+  "Rapid prototyping":                     {programs: [genai, claude], kw: "prototyp"}
+  "Debugging in unfamiliar environments":  {programs: [], kw: null}
+  "Customer communication & scoping":      {programs: [], kw: null}
+  "Cloud basics":                          {programs: [cloud], kw: "cloud"}
+  "Architecture trade-offs & ADRs":        {programs: [architect], kw: "trade-off|adr|architecture"}
+  "Cloud AI platforms":                    {programs: [cloud, architect], kw: "cloud|platform"}
+  "LLM, RAG & agent patterns":             {programs: [genai, agents, architect], kw: "rag|agent|pattern"}
+  "Integration (APIs, events, MCP)":       {programs: [architect, advai, agents], kw: "integrat|mcp|event|api"}
+  "Security & threat modelling":           {programs: [architect, governance], kw: "security|threat"}
+  "AI governance & compliance":            {programs: [governance], kw: "governance|compliance|nist|eu ai act"}
+  "Cost optimisation & executive communication": {programs: [architect], kw: "cost|executive"}
+  "CI/CD & Git workflows":                 {programs: [aiops], kw: "ci/cd|git"}
+  "Cloud deployment & infrastructure":    {programs: [cloud, aiops], kw: "deploy|infrastructure|cloud"}
+  "Monitoring & observability":           {programs: [aiops, cloud], kw: "monitor|observab"}
+  "ML pipelines & model serving":          {programs: [aiops, cloud, ml], kw: "pipeline|serving|mlops"}
+
+# Which backgrounds the portal's per-role `fastFor` text refers to (curated reading of that free text; used to auto-select the
+# fast path in learning_path; auto only when fastFor says "experienced", otherwise fast=True is needed). fastFor: aieng "working developers"; dataarch "data engineers and architects";
+# po "product managers and business analysts"; fde "working developers and solutions engineers";
+# aiarch "experienced solution and enterprise architects". mlops has no fastFor -> never auto-fast.
+fast_backgrounds:
+  aieng: [dev]
+  dataarch: [data, arch]
+  po: [ba]
+  fde: [dev, cust]
+  aiarch: [arch]

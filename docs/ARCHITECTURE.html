@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AIVU Course Advisor — Architecture (as built, local dev)</title>
+<link rel="icon" type="image/png" href="../web/public/favicon.png">
+<style>
+:root{--bg:#f5f8fd;--surface:#fff;--ink:#14213d;--muted:#5d6d88;--line:#dce7f6;--brand:#1769d2;--ok:#16834a;--warn:#b45309;--vio:#6545c7}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
+header{background:linear-gradient(115deg,#102b62,#1769d2 62%,#6d50ce);color:#fff;padding:36px 5%}
+header h1{margin:0 0 6px}header p{margin:0;opacity:.9}
+main{max-width:1100px;margin:auto;padding:12px 20px 40px}
+section{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:20px 24px;margin:18px 0;box-shadow:0 8px 24px rgba(23,61,119,.08)}
+h2{margin:0 0 4px;font-size:1.25rem}.sub{color:var(--muted);margin:0 0 12px;font-size:.92rem}
+svg{width:100%;height:auto;display:block}
+svg text{font-family:Inter,system-ui,sans-serif;font-size:13px;fill:#14213d}
+.t{font-weight:700}.s{font-size:11px;fill:#5d6d88}.lbl{font-size:11px;fill:#5d6d88;font-style:italic}
+.leg{display:flex;flex-wrap:wrap;gap:14px;font-size:.82rem;color:var(--muted);margin-top:8px}
+.leg i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+table{border-collapse:collapse;width:100%;font-size:.9rem}th,td{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}th{background:#eef4fd}
+code{background:#eef4fd;padding:1px 5px;border-radius:4px;font-size:.88em}
+</style></head><body>
+<header><h1>AIVU Course Advisor — Architecture</h1><p>As built for local development. Everything runs on your Mac; nothing calls a paid API.</p></header>
+<main>
+
+<section><h2>1. System overview</h2><p class="sub">Runtime path (top to bottom) and the offline knowledge-base build (right).</p>
+<svg viewBox="0 0 1060 640" role="img" aria-label="System overview">
+<defs>
+<marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#5d6d88"/></marker>
+<marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#16834a"/></marker>
+</defs>
+<!-- browser -->
+<rect x="20" y="20" width="640" height="95" rx="14" fill="#e9f2ff" stroke="#1769d2" stroke-width="1.5"/>
+<text x="36" y="44" class="t">Browser — TypeScript UI (React + Vite)</text>
+<text x="36" y="64" class="s">chat · recommendation cards · learning-path panel · theme switcher · forget-me · upload</text>
+<text x="36" y="82" class="s">SSE stream parser · typed API client + runtime payload guards · markdown sanitizer</text>
+<text x="36" y="100" class="s">also builds as an embeddable widget (widget.js)   —   localhost:5173</text>
+<!-- api -->
+<rect x="20" y="170" width="640" height="95" rx="14" fill="#e8f7ef" stroke="#16834a" stroke-width="1.5"/>
+<text x="36" y="194" class="t">FastAPI service (Python)  —  localhost:8000</text>
+<text x="36" y="214" class="s">POST /chat (SSE) · POST /profile/upload (PDF/txt) · GET /student/{id}/graph · DELETE /student/{id} · GET /healthz</text>
+<text x="36" y="232" class="s">UUID ids · CORS allow-list · per-IP and per-student rate limits · turn/token caps · size limits · no PII in logs</text>
+<text x="36" y="250" class="s">thread-ownership check · one running turn per thread (409)</text>
+<!-- agent -->
+<rect x="20" y="320" width="640" height="130" rx="14" fill="#f1ebff" stroke="#6545c7" stroke-width="1.5"/>
+<text x="36" y="344" class="t">Advisor agent (LangChain + LangGraph)</text>
+<text x="36" y="364" class="s">router → intake / profile_extract → update_memory → retrieve → plan_path → compose → link_guard</text>
+<text x="36" y="382" class="s">deterministic templated fallback if the LLM output fails the guard · prompt-injection sanitising of pasted text</text>
+<rect x="36" y="394" width="190" height="42" rx="8" fill="#fff" stroke="#6545c7"/><text x="46" y="412" class="t" style="font-size:12px">Memory (SQLite)</text><text x="46" y="428" class="s">checkpointer · profile store</text>
+<rect x="240" y="394" width="200" height="42" rx="8" fill="#fff" stroke="#6545c7"/><text x="250" y="412" class="t" style="font-size:12px">Student sub-graph</text><text x="250" y="428" class="s">skills · role · programs → UI</text>
+<rect x="454" y="394" width="190" height="42" rx="8" fill="#fff" stroke="#6545c7"/><text x="464" y="412" class="t" style="font-size:12px">Guards</text><text x="464" y="428" class="s">URL allow-list · course names</text>
+<!-- core -->
+<rect x="20" y="505" width="310" height="115" rx="14" fill="#fff8ec" stroke="#b45309" stroke-width="1.5"/>
+<text x="36" y="529" class="t">advisor_core — deterministic</text>
+<text x="36" y="549" class="s">learning_path · rank_roles · gap_analysis</text>
+<text x="36" y="567" class="s">portal bundles + fast path · prerequisites</text>
+<text x="36" y="585" class="s">hours → weeks estimate · links, guides, books</text>
+<text x="36" y="603" class="s">(this picks the courses — not the LLM)</text>
+<rect x="350" y="505" width="310" height="115" rx="14" fill="#fff8ec" stroke="#b45309" stroke-width="1.5"/>
+<text x="366" y="529" class="t">Retrieval</text>
+<text x="366" y="549" class="s">search(query, types) with bge query prefix</text>
+<text x="366" y="567" class="s">valid_urls() · link_for() · resolve(name)</text>
+<text x="366" y="585" class="s">embeddings: bge-small-en-v1.5 on CPU</text>
+<text x="366" y="603" class="s">(no network, no cost)</text>
+<!-- LLM -->
+<rect x="700" y="320" width="150" height="130" rx="14" fill="#fff" stroke="#6545c7" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="714" y="344" class="t">LLM</text>
+<text x="714" y="366" class="s">Ollama (local)</text><text x="714" y="382" class="s">qwen3:8b</text>
+<text x="714" y="406" class="s">or Bedrock (Claude)</text><text x="714" y="422" class="s">via LLM_PROVIDER</text>
+<text x="714" y="440" class="s">writes wording only</text>
+<!-- data -->
+<rect x="700" y="505" width="340" height="115" rx="14" fill="#fff" stroke="#1769d2" stroke-width="1.5"/>
+<text x="716" y="529" class="t">Knowledge base — data/build/</text>
+<text x="716" y="549" class="s">chroma/  ~716 chunks (programs, courses, lessons,</text>
+<text x="716" y="565" class="s">roles, guides, books, glossary, FAQ, admissions)</text>
+<text x="716" y="585" class="s">graph.json  ~500+ nodes: Program · Course · Lesson · Skill</text>
+<text x="716" y="601" class="s">Role · Background · Tier · Guide · Book</text>
+<!-- builder -->
+<rect x="700" y="20" width="340" height="245" rx="14" fill="#f3f7fe" stroke="#5d6d88" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="716" y="44" class="t">kb-builder (offline, make kb)</text>
+<text x="716" y="68" class="s">1 extract.py — Playwright reads the portal's</text><text x="716" y="84" class="s">   JS data (programs, roles, tiers, FAQ…)</text>
+<text x="716" y="106" class="s">2 normalize.py → catalog.json + links.yaml</text>
+<text x="716" y="128" class="s">3 embed_index.py → Chroma (bge-small)</text>
+<text x="716" y="150" class="s">4 graph.py → graph.json (+ overrides.yaml)</text>
+<text x="716" y="172" class="s">5 verify.py — counts, empty fields, orphans,</text><text x="716" y="188" class="s">   cycles, every guide/book URL returns 200</text>
+<rect x="716" y="204" width="308" height="44" rx="8" fill="#fff" stroke="#5d6d88"/>
+<text x="726" y="222" class="t" style="font-size:12px">AI Virtual University portal</text><text x="726" y="238" class="s">srinipusuluri.github.io/AIWorld — read only</text>
+<!-- arrows -->
+<line x1="340" y1="115" x2="340" y2="168" stroke="#5d6d88" stroke-width="1.6" marker-end="url(#a)"/><text x="350" y="146" class="lbl">HTTPS · SSE stream</text>
+<line x1="340" y1="265" x2="340" y2="318" stroke="#5d6d88" stroke-width="1.6" marker-end="url(#a)"/><text x="350" y="296" class="lbl">invoke graph</text>
+<line x1="180" y1="450" x2="180" y2="503" stroke="#5d6d88" stroke-width="1.6" marker-end="url(#a)"/>
+<line x1="500" y1="450" x2="500" y2="503" stroke="#5d6d88" stroke-width="1.6" marker-end="url(#a)"/>
+<line x1="660" y1="385" x2="698" y2="385" stroke="#5d6d88" stroke-width="1.6" marker-end="url(#a)"/>
+<line x1="330" y1="562" x2="348" y2="562" stroke="#5d6d88" stroke-width="1.2"/>
+<line x1="660" y1="562" x2="698" y2="562" stroke="#5d6d88" stroke-width="1.6" marker-end="url(#a)"/>
+<path d="M330 620 Q 520 640 700 600" fill="none" stroke="#5d6d88" stroke-width="1.4" marker-end="url(#a)"/>
+<line x1="870" y1="265" x2="870" y2="503" stroke="#16834a" stroke-width="1.8" stroke-dasharray="6 4" marker-end="url(#g)"/><text x="880" y="400" class="lbl" fill="#16834a" style="fill:#16834a">built once, read at runtime</text>
+</svg>
+<div class="leg"><span><i style="background:#e9f2ff;border:1px solid #1769d2"></i>Frontend</span><span><i style="background:#e8f7ef;border:1px solid #16834a"></i>API</span><span><i style="background:#f1ebff;border:1px solid #6545c7"></i>Agent / LLM</span><span><i style="background:#fff8ec;border:1px solid #b45309"></i>Deterministic core</span><span><i style="background:#f3f7fe;border:1px dashed #5d6d88"></i>Offline build</span></div>
+</section>
+
+<section><h2>2. One chat turn inside the LangGraph agent</h2><p class="sub">Only two steps call the LLM (profile extraction and wording); everything that decides what to recommend is plain code.</p>
+<svg viewBox="0 0 1060 300" role="img" aria-label="Agent flow">
+<defs><marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#5d6d88"/></marker></defs>
+<g font-size="12">
+<rect x="10" y="40" width="100" height="56" rx="10" fill="#e8f7ef" stroke="#16834a"/><text x="22" y="64" class="t">ingest</text><text x="22" y="82" class="s">sanitise · limits</text>
+<rect x="130" y="40" width="100" height="56" rx="10" fill="#f1ebff" stroke="#6545c7"/><text x="142" y="64" class="t">router</text><text x="142" y="82" class="s">intent (rules)</text>
+<rect x="250" y="40" width="120" height="56" rx="10" fill="#f1ebff" stroke="#6545c7"/><text x="262" y="64" class="t">profile_extract</text><text x="262" y="82" class="s">LLM → StudentProfile</text>
+<rect x="390" y="40" width="110" height="56" rx="10" fill="#f1ebff" stroke="#6545c7"/><text x="402" y="64" class="t">update_memory</text><text x="402" y="82" class="s">merge · persist</text>
+<rect x="520" y="40" width="100" height="56" rx="10" fill="#fff8ec" stroke="#b45309"/><text x="532" y="64" class="t">retrieve</text><text x="532" y="82" class="s">vector search</text>
+<rect x="640" y="40" width="100" height="56" rx="10" fill="#fff8ec" stroke="#b45309"/><text x="652" y="64" class="t">plan_path</text><text x="652" y="82" class="s">graph algorithms</text>
+<rect x="760" y="40" width="100" height="56" rx="10" fill="#f1ebff" stroke="#6545c7"/><text x="772" y="64" class="t">compose</text><text x="772" y="82" class="s">LLM wording</text>
+<rect x="880" y="40" width="100" height="56" rx="10" fill="#e8f7ef" stroke="#16834a"/><text x="892" y="64" class="t">link_guard</text><text x="892" y="82" class="s">URLs · names</text>
+<rect x="880" y="150" width="150" height="56" rx="10" fill="#fff" stroke="#16834a"/><text x="892" y="174" class="t">finalize → SSE</text><text x="892" y="192" class="s">status · token · final · done</text>
+</g>
+<g stroke="#5d6d88" stroke-width="1.6" marker-end="url(#b)">
+<line x1="110" y1="68" x2="128" y2="68"/><line x1="230" y1="68" x2="248" y2="68"/><line x1="370" y1="68" x2="388" y2="68"/><line x1="500" y1="68" x2="518" y2="68"/><line x1="620" y1="68" x2="638" y2="68"/><line x1="740" y1="68" x2="758" y2="68"/><line x1="860" y1="68" x2="878" y2="68"/><line x1="930" y1="96" x2="930" y2="148"/>
+</g>
+<path d="M880 80 Q 820 135 810 98" fill="none" stroke="#b45309" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#b)"/>
+<text x="795" y="150" class="lbl">invalid? regenerate once,</text><text x="795" y="165" class="lbl">else templated answer</text>
+<!-- branches -->
+<rect x="130" y="150" width="110" height="46" rx="10" fill="#fff" stroke="#6545c7" stroke-dasharray="4 3"/><text x="140" y="170" class="t" style="font-size:12px">intake</text><text x="140" y="186" class="s">ask 1–2 missing</text>
+<rect x="260" y="150" width="110" height="46" rx="10" fill="#fff" stroke="#6545c7" stroke-dasharray="4 3"/><text x="270" y="170" class="t" style="font-size:12px">faq</text><text x="270" y="186" class="s">only from KB text</text>
+<rect x="390" y="150" width="110" height="46" rx="10" fill="#fff" stroke="#6545c7" stroke-dasharray="4 3"/><text x="400" y="170" class="t" style="font-size:12px">off-topic</text><text x="400" y="186" class="s">polite redirect</text>
+<g stroke="#5d6d88" stroke-width="1.2" stroke-dasharray="3 3"><line x1="180" y1="96" x2="185" y2="148"/><line x1="200" y1="96" x2="310" y2="148"/><line x1="215" y1="96" x2="440" y2="148"/></g>
+<text x="10" y="250" class="s">Memory: LangGraph SQLite checkpointer (per thread) + profile store (per student, only if consent). "Forget me" deletes both.</text>
+<text x="10" y="270" class="s">Streaming today: the answer is guarded in full before token events, so first words arrive after the whole turn (~5–20 s on qwen3:8b).</text>
+</svg></section>
+
+<section><h2>3. How the course recommendation is decided</h2><p class="sub">Why the answer is trustworthy even with a small model.</p>
+<svg viewBox="0 0 1060 190" role="img" aria-label="Recommendation logic">
+<defs><marker id="c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#5d6d88"/></marker></defs>
+<rect x="10" y="30" width="180" height="90" rx="12" fill="#f1ebff" stroke="#6545c7"/><text x="24" y="56" class="t">Student profile</text><text x="24" y="76" class="s">background (1 of 6)</text><text x="24" y="92" class="s">goal role · known programs</text><text x="24" y="108" class="s">hours per week · tier</text>
+<rect x="240" y="30" width="230" height="90" rx="12" fill="#fff8ec" stroke="#b45309"/><text x="254" y="56" class="t">Context graph</text><text x="254" y="76" class="s">Background →FITS→ Role →PATH_THROUGH→ Program</text><text x="254" y="92" class="s">Program →PREREQ_OF→ Program · Course →PART_OF</text><text x="254" y="108" class="s">Guide/Book →EXPLAINS/COMPANION_OF→ Program</text>
+<rect x="520" y="30" width="200" height="90" rx="12" fill="#fff8ec" stroke="#b45309"/><text x="534" y="56" class="t">learning_path()</text><text x="534" y="76" class="s">portal path or fast path</text><text x="534" y="92" class="s">tier bundle if asked</text><text x="534" y="108" class="s">skip known · add hours/weeks</text>
+<rect x="770" y="30" width="130" height="90" rx="12" fill="#f1ebff" stroke="#6545c7"/><text x="784" y="56" class="t">LLM</text><text x="784" y="76" class="s">explains the plan</text><text x="784" y="92" class="s">in friendly words</text>
+<rect x="920" y="30" width="130" height="90" rx="12" fill="#e8f7ef" stroke="#16834a"/><text x="934" y="56" class="t">Guard</text><text x="934" y="76" class="s">only KB URLs</text><text x="934" y="92" class="s">only real courses</text>
+<g stroke="#5d6d88" stroke-width="1.6" marker-end="url(#c)"><line x1="190" y1="75" x2="238" y2="75"/><line x1="470" y1="75" x2="518" y2="75"/><line x1="720" y1="75" x2="768" y2="75"/><line x1="900" y1="75" x2="918" y2="75"/></g>
+<text x="10" y="160" class="s">Vector search (bge-small over lessons, FAQ, guides…) supplies the "why this matches" evidence and answers follow-up questions.</text>
+</svg></section>
+
+<section><h2>4. Components and tech</h2>
+<table><tr><th>Layer</th><th>Where</th><th>Tech</th></tr>
+<tr><td>UI</td><td><code>web/</code></td><td>React, Vite, TypeScript (strict), vitest, Playwright; 4 portal themes; widget build</td></tr>
+<tr><td>API</td><td><code>src/advisor_api/</code></td><td>FastAPI, uvicorn, SSE, pypdf</td></tr>
+<tr><td>Agent</td><td><code>src/advisor_agent/</code></td><td>LangChain, LangGraph, langchain-ollama, SQLite checkpointer</td></tr>
+<tr><td>Core logic</td><td><code>src/advisor_core/</code></td><td>NetworkX graph, Chroma retrieval, sentence-transformers</td></tr>
+<tr><td>KB build</td><td><code>kb-builder/</code></td><td>Playwright, PyYAML, Chroma, NetworkX; <code>make kb</code></td></tr>
+<tr><td>Models</td><td>Ollama / Bedrock</td><td>qwen3:8b (local) · bge-small-en-v1.5 (CPU) · optional Claude via Bedrock</td></tr>
+<tr><td>Tests</td><td><code>tests/</code>, <code>web/</code></td><td>pytest (unit + live), vitest, Playwright e2e</td></tr></table></section>
+
+<section><h2>5. What changes for AWS (later)</h2>
+<p class="sub">Not built yet — shown so the local design maps cleanly.</p>
+<table><tr><th>Local</th><th>AWS</th></tr>
+<tr><td>Vite dev server</td><td>S3 + CloudFront</td></tr>
+<tr><td>uvicorn on :8000</td><td>App Runner or ECS Fargate (container with the KB baked in)</td></tr>
+<tr><td>Ollama qwen3:8b</td><td>Bedrock (Claude Haiku) — same code, <code>LLM_PROVIDER=bedrock</code></td></tr>
+<tr><td>SQLite memory</td><td>DynamoDB behind the same memory interface</td></tr>
+<tr><td>In-memory rate limits</td><td>CloudFront/WAF + a shared store</td></tr></table></section>
+</main></body></html>
