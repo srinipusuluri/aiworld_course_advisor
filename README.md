@@ -196,7 +196,7 @@ A cheaper variant is a Lambda container with response streaming, which costs alm
 
 ###  Architecture
 
-<img width="395" height="761" alt="image" src="https://github.com/user-attachments/assets/3e97f734-5e23-4e01-b95e-1c0330068eb7" />
+<img width="790" height="1522" alt="image" src="https://github.com/user-attachments/assets/3e97f734-5e23-4e01-b95e-1c0330068eb7" />
 
 ## Repository notes
 
